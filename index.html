@@ -3283,7 +3283,9 @@ function ohTodayRender() {
       tdeeVal = Math.round(_bmr * _f);
     }
     var sportJour = (typeof ohSportDay === 'function') ? ohSportDay(musDateKey()) : { seances: 0, minutes: 0, kcal: 0 };
-    var kcalBrulee  = tdeeVal + sportJour.kcal;
+    // A-04 : la dépense estimée (profil) et les calories des séances sont affichées séparément
+    var kcalDepense = tdeeVal;
+    var kcalSeances = sportJour.kcal;
     var kcalMangee  = tot.kcal;
     var kcalRestant = Math.max(0, goalKcal + sportJour.kcal - kcalMangee);
 
@@ -3336,10 +3338,16 @@ function ohTodayRender() {
       +   '<div style="font-size:0.68rem;font-weight:600;color:#9098b1;letter-spacing:0.05em">RESTANTES</div>'
       + '</div>'
       + '<div style="text-align:center">'
-      +   '<div style="font-size:1.3rem;font-weight:900;color:#f59e0b">' + kcalBrulee + '</div>'
-      +   '<div style="font-size:0.68rem;font-weight:600;color:#9098b1;letter-spacing:0.05em">BRÛLÉES</div>'
+      +   '<div style="font-size:1.3rem;font-weight:900;color:#f59e0b">' + kcalDepense + '</div>'
+      +   '<div style="font-size:0.68rem;font-weight:600;color:#9098b1;letter-spacing:0.05em">DÉPENSE ESTIMÉE</div>'
       + '</div>'
-      + '</div>';
+      + '</div>'
+      + '<p class="oh-depense-info" style="margin:0.6rem 0.4rem 0;font-size:13px;line-height:1.4;color:#5b6478;text-align:center">'
+      +   'Dépense estimée : ce que ton corps dépense sur une journée habituelle, calculée à partir de ton profil, même sans activité saisie. '
+      +   (kcalSeances > 0
+            ? 'Séances du jour : <strong style="color:#1a1d2e">+' + kcalSeances + ' kcal</strong>, ajoutées à tes calories restantes.'
+            : 'Aucune séance enregistrée aujourd\'hui.')
+      + '</p>';
 
     // Barres macros
     function macroBar(lbl, val, goalVal, color) {
