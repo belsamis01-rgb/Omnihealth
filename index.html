@@ -134,6 +134,9 @@ img { max-width: 100%; display: block; }
   transition: transform 0.2s;
 }
 .nav-item.active { color: var(--green); }
+.oh-seg { display:flex; gap:4px; margin:0.75rem 1rem 0; padding:4px; background:var(--border, #e8ecf0); border-radius:12px; }
+.oh-seg-btn { flex:1; min-height:44px; border:none; border-radius:9px; background:transparent; color:#4b5468; font-size:15px; font-weight:700; cursor:pointer; }
+.oh-seg-btn.active { background:var(--white, #fff); color:#1a1d2e; box-shadow:0 1px 4px rgba(0,0,0,0.12); }
 .nav-item.active .nav-icon { transform: scale(1.15); }
 .nav-item.active::before {
   content: '';
@@ -1568,29 +1571,25 @@ function ohInitWithSupabase() {
 
 <!-- NAVIGATION -->
 <nav class="app-nav" role="tablist" aria-label="Navigation principale">
-  <button class="nav-item active" onclick="ohSwitchPage('today')" role="tab" aria-selected="true" aria-controls="page-today" type="button">
+  <button class="nav-item active" data-tab="today" onclick="ohSwitchPage('today')" role="tab" aria-selected="true" type="button">
     <span class="nav-icon" aria-hidden="true">☀️</span>
     <span>Aujourd'hui</span>
   </button>
-  <button class="nav-item" onclick="ohSwitchPage('suivi')" role="tab" aria-selected="false" aria-controls="page-suivi" type="button">
+  <button class="nav-item" data-tab="nutrition" onclick="ohSwitchPage('nutrition')" role="tab" aria-selected="false" type="button">
+    <span class="nav-icon" aria-hidden="true">🥗</span>
+    <span>Nutrition</span>
+  </button>
+  <button class="nav-item" data-tab="entrainement" onclick="ohSwitchPage('entrainement')" role="tab" aria-selected="false" type="button">
+    <span class="nav-icon" aria-hidden="true">💪</span>
+    <span>Entraînement</span>
+  </button>
+  <button class="nav-item" data-tab="progres" onclick="ohSwitchPage('progres')" role="tab" aria-selected="false" type="button">
     <span class="nav-icon" aria-hidden="true">📈</span>
-    <span>Suivi</span>
+    <span>Progrès</span>
   </button>
-  <button class="nav-item" onclick="ohSwitchPage('defis')" role="tab" aria-selected="false" aria-controls="page-defis" type="button">
-    <span class="nav-icon" aria-hidden="true">🎯</span>
-    <span>Défis</span>
-  </button>
-  <button class="nav-item" onclick="ohSwitchPage('moi')" role="tab" aria-selected="false" aria-controls="page-moi" type="button">
+  <button class="nav-item" data-tab="moi" onclick="ohSwitchPage('moi')" role="tab" aria-selected="false" type="button">
     <span class="nav-icon" aria-hidden="true">👤</span>
     <span>Moi</span>
-  </button>
-  <button class="nav-item" onclick="ohSwitchPage('muscu')" role="tab" aria-selected="false" aria-controls="page-muscu" type="button">
-    <span class="nav-icon" aria-hidden="true">💪</span>
-    <span>Muscu</span>
-  </button>
-  <button class="nav-item" onclick="ohSwitchPage('paradc')" role="tab" aria-selected="false" aria-controls="page-paradc" type="button">
-    <span class="nav-icon" aria-hidden="true">🏋️</span>
-    <span>Para DC</span>
   </button>
 </nav>
 
@@ -1606,8 +1605,18 @@ function ohInitWithSupabase() {
   </div>
 </div>
 
+<!-- ── PAGE NUTRITION (B-01) ── -->
+<div class="page" id="page-nutrition" role="tabpanel">
+  <div class="page-header">
+    <div class="page-header-title">Nutrition</div>
+    <div class="page-header-sub">Repas, calories et hydratation du jour</div>
+  </div>
+  <div class="page-container" style="padding-top:1rem" id="nutrition-content"></div>
+</div>
+
 <!-- ── PAGE SUIVI ── -->
 <div class="page" id="page-suivi" role="tabpanel">
+  <div class="oh-seg" role="group" aria-label="Rubrique de progrès"><button type="button" class="oh-seg-btn" data-seg="suivi" onclick="ohSwitchPage('suivi')">Suivi</button><button type="button" class="oh-seg-btn" data-seg="defis" onclick="ohSwitchPage('defis')">Défis</button></div>
   <div class="page-header">
     <div class="page-header-title">Suivi</div>
     <div class="page-header-sub">Ta progression dans le temps</div>
@@ -1619,6 +1628,7 @@ function ohInitWithSupabase() {
 
 <!-- ── PAGE DÉFIS ── -->
 <div class="page" id="page-defis" role="tabpanel">
+  <div class="oh-seg" role="group" aria-label="Rubrique de progrès"><button type="button" class="oh-seg-btn" data-seg="suivi" onclick="ohSwitchPage('suivi')">Suivi</button><button type="button" class="oh-seg-btn" data-seg="defis" onclick="ohSwitchPage('defis')">Défis</button></div>
   <div class="page-header">
     <div class="page-header-title">Défis 🎯</div>
     <div class="page-header-sub" id="defis-week-label"></div>
@@ -1637,6 +1647,7 @@ function ohInitWithSupabase() {
 
 <!-- ── PAGE MUSCULATION ── -->
 <div class="page" id="page-muscu" role="tabpanel">
+  <div class="oh-seg" role="group" aria-label="Type d'entraînement"><button type="button" class="oh-seg-btn" data-seg="muscu" onclick="ohSwitchPage('muscu')">Musculation</button><button type="button" class="oh-seg-btn" data-seg="paradc" onclick="ohSwitchPage('paradc')">Para DC</button></div>
   <div class="page-header">
     <div class="page-header-title">Musculation</div>
     <div class="page-header-sub">Ton journal de séances, dans n'importe quelle salle</div>
@@ -1646,6 +1657,7 @@ function ohInitWithSupabase() {
 
 <!-- ── PAGE PARA DC ── -->
 <div class="page" id="page-paradc" role="tabpanel">
+  <div class="oh-seg" role="group" aria-label="Type d'entraînement"><button type="button" class="oh-seg-btn" data-seg="muscu" onclick="ohSwitchPage('muscu')">Musculation</button><button type="button" class="oh-seg-btn" data-seg="paradc" onclick="ohSwitchPage('paradc')">Para DC</button></div>
   <div class="page-header">
     <div class="today-greeting" style="font-size:1.1rem;font-weight:700">🏋️ Para Développé Couché</div>
     <div class="today-date" style="font-size:0.8rem;color:var(--muted)">JAM Omnisports · Règles WPPO 2025</div>
@@ -3245,8 +3257,14 @@ function ohTodayTotals() {
   }
 }
 
-function ohTodayRender() {
-  var page = document.getElementById('today-content');
+function ohTodayRender(mode) {
+  if (mode !== 'nutrition' && mode !== 'today') {
+    var _pn = document.getElementById('page-nutrition');
+    mode = (_pn && _pn.classList.contains('active')) ? 'nutrition' : 'today';
+  }
+  var _other = document.getElementById(mode === 'nutrition' ? 'today-content' : 'nutrition-content');
+  if (_other) _other.innerHTML = '';
+  var page = document.getElementById(mode === 'nutrition' ? 'nutrition-content' : 'today-content');
   if (!page) return;
 
   try {
@@ -3547,6 +3565,10 @@ function ohTodayRender() {
                   + '&#127870; Soir&#233;e festive ? Aucun jugement !</button>';
 
     // ─── Assembler ───
+    if (mode === 'nutrition') {
+      page.innerHTML = '<div style="padding:1rem 1rem 7rem">' + card1 + card4 + eauHTML2 + bilanBtn + '</div>';
+      return;
+    }
     page.innerHTML = '<div style="padding:1rem 1rem 7rem">'
       + card1
       + ((typeof ohSportTodayCard === 'function') ? ohSportTodayCard() : '')
@@ -4679,27 +4701,39 @@ function ohAddFoodItem()      {}
 
 // ── NAVIGATION & INIT ──
 // ── NAVIGATION PRINCIPALE ──
+// B-01 : 5 onglets. Entraînement = Musculation ou Para DC ; Progrès = Suivi ou Défis.
+// Le dernier choix de chaque onglet est retenu (clés oh_tab_entrainement / oh_tab_progres).
+var OH_TAB_OF = { today:'today', nutrition:'nutrition', muscu:'entrainement', paradc:'entrainement', suivi:'progres', defis:'progres', moi:'moi', seances:'entrainement' };
+var OH_TAB_DEF = { entrainement:'muscu', progres:'suivi' };
 function ohSwitchPage(id) {
+  if (OH_TAB_DEF[id]) {
+    var mem = ''; try { mem = localStorage.getItem('oh_tab_' + id) || ''; } catch(e) {}
+    id = (OH_TAB_OF[mem] === id) ? mem : OH_TAB_DEF[id];
+  }
+  var tab = OH_TAB_OF[id] || id;
+  if (OH_TAB_DEF[tab] && id !== 'seances') { try { localStorage.setItem('oh_tab_' + tab, id); } catch(e) {} }
   var pages = document.querySelectorAll('.page');
   for (var i = 0; i < pages.length; i++) pages[i].classList.remove('active');
-  var tabs = document.querySelectorAll('.nav-item');
-  for (var i = 0; i < tabs.length; i++) {
-    tabs[i].classList.remove('active');
-    tabs[i].setAttribute('aria-selected', 'false');
-  }
   var page = document.getElementById('page-' + id);
   if (page) page.classList.add('active');
-  var tabs2 = document.querySelectorAll('.nav-item');
-  for (var i = 0; i < tabs2.length; i++) {
-    if (tabs2[i].getAttribute('aria-controls') === 'page-' + id) {
-      tabs2[i].classList.add('active');
-      tabs2[i].setAttribute('aria-selected', 'true');
-    }
+  var tabs = document.querySelectorAll('.nav-item');
+  for (var j = 0; j < tabs.length; j++) {
+    var on = tabs[j].getAttribute('data-tab') === tab;
+    tabs[j].classList.toggle('active', on);
+    tabs[j].setAttribute('aria-selected', on ? 'true' : 'false');
+    if (on) tabs[j].setAttribute('aria-controls', 'page-' + id); else tabs[j].removeAttribute('aria-controls');
+  }
+  var segs = document.querySelectorAll('.oh-seg-btn');
+  for (var k = 0; k < segs.length; k++) {
+    var son = segs[k].getAttribute('data-seg') === id;
+    segs[k].classList.toggle('active', son);
+    segs[k].setAttribute('aria-pressed', son ? 'true' : 'false');
   }
   window.scrollTo(0, 0);
-  var renders = { today: ohTodayRender, suivi: ohSuiviRender, defis: ohDefisRender, moi: ohMoiRender, paradc: ohParaDCRender, muscu: ohMuscuRender, seances: ohSeancesRender };
+  var renders = { today: ohTodayRender, nutrition: ohNutritionRender, suivi: ohSuiviRender, defis: ohDefisRender, moi: ohMoiRender, paradc: ohParaDCRender, muscu: ohMuscuRender, seances: ohSeancesRender };
   if (renders[id]) setTimeout(renders[id], 30);
 }
+function ohNutritionRender() { ohTodayRender('nutrition'); }
 
 // ── IMC PREVIEW EN TEMPS REEL (onboarding) ──
 function ohUpdateImcPreview() {
