@@ -3424,7 +3424,7 @@ function ohTodayRender() {
       + '<div style="font-size:0.6rem;color:#f59e0b;font-weight:700">JOURS</div>'
       + '</div></div>'
       + '<div style="display:flex;gap:0.4rem;margin:0.7rem 0 0.3rem">' + streakDots + '</div>'
-      + '<div style="font-size:0.78rem;color:var(--muted)">' + (streak === 0 ? 'Lance ton premier streak aujourd\'hui !' : 'Bravo ' + (OH_profile && OH_profile.prenom ? OH_profile.prenom : '') + ' ! Continue sur ta lancée 💪') + '</div>'
+      + '<div style="font-size:0.78rem;color:var(--muted)">' + (streak === 0 ? 'Lance ta première série aujourd\'hui !' : 'Bravo ' + (OH_profile && OH_profile.prenom ? OH_profile.prenom : '') + ' ! Continue sur ta lancée 💪') + '</div>'
       + '</div>';
 
     // ─── CARTE 4 : Alimentation — repas avec anneaux style Yazio ───
@@ -4747,7 +4747,7 @@ function ohInitDate() {
   var now = new Date();
   var h   = now.getHours();
   var prenom = OH_profile ? OH_profile.prenom : null;
-  var greeting = h < 12 ? 'Bonjour' : (h < 18 ? 'Bon apres-midi' : 'Bonsoir');
+  var greeting = h < 12 ? 'Bonjour' : (h < 18 ? 'Bon après-midi' : 'Bonsoir');
   var greetEl = document.getElementById('today-greeting');
   if (greetEl) greetEl.textContent = greeting + (prenom ? ' ' + prenom : '') + ' 👋';
   var dateEl = document.getElementById('today-date');
@@ -5020,7 +5020,7 @@ function pdcPanelSuivi() {
   h+='<div class="pdc-stats-row">';
   h+='<div class="pdc-stat"><div class="pdc-stat-val">'+(done+fail)+'</div><div class="pdc-stat-lbl">Séances ce mois</div></div>';
   h+='<div class="pdc-stat"><div class="pdc-stat-val">'+((done+fail)>0?Math.round(done/(done+fail)*100)+'%':'—')+'</div><div class="pdc-stat-lbl">Taux réussite</div></div>';
-  h+='<div class="pdc-stat"><div class="pdc-stat-val">'+(maxStreak||'—')+'</div><div class="pdc-stat-lbl">Meilleur streak</div></div>';
+  h+='<div class="pdc-stat"><div class="pdc-stat-val">'+(maxStreak||'—')+'</div><div class="pdc-stat-lbl">Meilleure série</div></div>';
   h+='</div>';
   h+='<div class="pdc-month-nav"><button class="pdc-nav-btn" id="pdc-prev-m" type="button">‹</button><div class="pdc-month-lbl">'+PDC_MONTH_FR[m-1]+' '+y+'</div><button class="pdc-nav-btn" id="pdc-next-m" type="button">›</button></div>';
   h+='<div class="pdc-dow-row"><div class="pdc-dow">L</div><div class="pdc-dow">M</div><div class="pdc-dow">M</div><div class="pdc-dow">J</div><div class="pdc-dow">V</div><div class="pdc-dow">S</div><div class="pdc-dow">D</div></div>';
