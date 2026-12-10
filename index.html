@@ -4165,7 +4165,12 @@ function ohMoiRender() {
       +     '</button>'
       +     '<button type="button" style="' + _BTN + '" onclick="ohEditObjectif()">'
       +       '<div style="' + _ICO + 'background:#dbeafe"><span>&#127919;</span></div>'
-      +       '<div style="' + _LBL + '">Objectif : ' + objLabel + '</div>'
+      +       '<div style="' + _LBL + '">Objectif de poids : ' + ohObjPoidsTxt(p) + '</div>'
+      +       '<span style="' + _ARR + '">&#8250;</span>'
+      +     '</button>'
+      +     '<button type="button" style="' + _BTN + '" onclick="ohEditObjectif()">'
+      +       '<div style="' + _ICO + 'background:#ede9fe"><span>&#127947;&#65039;</span></div>'
+      +       '<div style="' + _LBL + '">Objectif d\'entraînement : ' + ohObjEntrTxt() + '</div>'
       +       '<span style="' + _ARR + '">&#8250;</span>'
       +     '</button>'
       +     handicapBtnHTML
@@ -4305,27 +4310,52 @@ function ohEditProfile() {
 }
 
 // ── Modifier l'objectif ──────────────────────────
+// A-05 : les deux objectifs (poids et entraînement) lus et modifiés au même endroit
+function ohObjPoidsTxt(p, court) {
+  p = p || OH_profile || {};
+  var L = court ? { perte:'Perte', equilibre:'Équilibre', prise:'Prise', sante:'Santé' }
+                : { perte:'Perte de poids', equilibre:'Équilibre', prise:'Prise de masse', sante:'Santé globale' };
+  var t = L[p.objectif] || 'Non défini';
+  if (p.poidsObjectif > 0) t += (court ? ' · ' : ' · cible ') + String(p.poidsObjectif).replace('.', ',') + ' kg';
+  return t;
+}
+function ohObjEntrTxt() {
+  var o = (typeof musObj === 'function') ? musObj() : null;
+  return o ? o.nom : 'À choisir';
+}
 function ohEditObjectif() {
   var p = OH_profile || {};
   var objLabels = { perte:'Perte de poids', equilibre:'Equilibre', prise:'Prise de masse', sante:'Sante globale' };
+  var _entrCur = (typeof musGet === 'function') ? musGet('oh_muscu_objectif', '') : '';
+  var _entrHTML = '';
+  if (typeof MUS_OBJ !== 'undefined') {
+    for (var _i = 0; _i < MUS_OBJ.length; _i++) _entrHTML += _radioBtn('eo-entr', MUS_OBJ[_i].id, MUS_OBJ[_i].nom, _entrCur === MUS_OBJ[_i].id);
+    _entrHTML += _radioBtn('eo-entr', 'aucun', 'Pas d\'objectif', !_entrCur);
+  }
 
   var html = '<div style="padding:0.2rem 0 0.5rem">'
     + '<div style="margin-bottom:0.9rem">'
-    +   '<label style="display:block;font-size:0.78rem;font-weight:700;color:#666;margin-bottom:0.4rem">Objectif principal</label>'
+    +   '<label style="display:block;font-size:0.78rem;font-weight:700;color:#666;margin-bottom:0.4rem">Objectif de poids</label>'
     +   '<div style="display:grid;grid-template-columns:1fr 1fr;gap:0.5rem">'
     +     _radioBtn('eo-obj', 'perte',      '&#128170; Perte de poids', p.objectif === 'perte')
-    +     _radioBtn('eo-obj', 'equilibre',  '&#9878;&#65039; Equilibre',        p.objectif === 'equilibre' || !p.objectif)
+    +     _radioBtn('eo-obj', 'equilibre',  '&#9878;&#65039; &#201;quilibre',        p.objectif === 'equilibre' || !p.objectif)
     +     _radioBtn('eo-obj', 'prise',      '&#128293; Prise de masse', p.objectif === 'prise')
     +     _radioBtn('eo-obj', 'sante',      '&#128153; Sant&#233; globale', p.objectif === 'sante')
     +   '</div>'
     + '</div>'
     + _formRow('Poids cible (kg) — optionnel', 'number', 'eo-poids-obj', p.poidsObjectif || '', '65', '0.1', '300')
+    + (_entrHTML ? '<div style="margin-bottom:0.9rem">'
+    +   '<label style="display:block;font-size:0.78rem;font-weight:700;color:#666;margin-bottom:0.4rem">Objectif d\'entraînement</label>'
+    +   '<div style="display:grid;grid-template-columns:1fr 1fr;gap:0.5rem">' + _entrHTML + '</div>'
+    + '</div>' : '')
     + '<div style="background:#f5f7fa;border-radius:12px;padding:0.75rem;font-size:0.8rem;color:#666;line-height:1.5">'
     +   '&#8505;&#65039; La modification recalculera automatiquement tes besoins caloriques.'
     + '</div>'
     + '</div>';
 
-  ohMoiModal('&#127919; Modifier l\'objectif', html, function() {
+  ohMoiModal('&#127919; Modifier mes objectifs', html, function() {
+    var entrEl = document.querySelector('input[name="eo-entr"]:checked');
+    if (entrEl && typeof musSet === 'function') musSet('oh_muscu_objectif', entrEl.value === 'aucun' ? '' : entrEl.value);
     var objEl = document.querySelector('input[name="eo-obj"]:checked');
     var obj = objEl ? objEl.value : (p.objectif || 'equilibre');
     var poidsObjVal = parseFloat((document.getElementById('eo-poids-obj') || {}).value) || null;
@@ -4339,7 +4369,8 @@ function ohEditObjectif() {
     localStorage.setItem('oh_profile', JSON.stringify(updated));
     try { OH_profile = JSON.parse(localStorage.getItem('oh_profile')); } catch(e) {}
     ohMoiRender();
-    ohToast('Objectif mis à jour ✓');
+    if (typeof ohMuscuRender === 'function') { try { ohMuscuRender(); } catch(e2) {} }
+    ohToast('Objectifs mis à jour ✓');
   }, 'Enregistrer');
 }
 
@@ -5879,7 +5910,8 @@ function musViewHome() {
   h += '<button type="button" class="mus-btn mus-btn-main mus-btn-big" data-a="start">Démarrer une séance</button>';
   if (ss.length) h += '<button type="button" class="mus-btn mus-btn-sec" data-a="redo" data-v="' + musEsc(ss[0].id) + '">Refaire la dernière séance</button>';
   h += '<div class="mus-card mus-list" style="margin-top:14px">'
-    + musNavRow('obj', 'Objectif', o ? o.nom : 'À choisir')
+    + '<button type="button" class="mus-row mus-nav" onclick="ohEditObjectif()"><span class="mus-nav-lbl">Objectif de poids</span><span class="mus-nav-val">' + musEsc(ohObjPoidsTxt(null, true)) + '</span><span class="mus-chev" aria-hidden="true">›</span></button>'
+    + musNavRow('obj', 'Objectif d\'entraînement', o ? o.nom : 'À choisir')
     + musNavRow('compet', 'Compétition', isFinite(days) ? (days < 0 ? 'Passée' : days === 0 ? 'Aujourd\'hui' : 'J-' + days) : 'Ajouter')
     + musNavRow('prog', 'Programme', MUS_PROG[pp.id].nom) + '</div>';
   h += '<div class="mus-card"><div class="mus-card-title">Cette semaine</div><div class="mus-row-sub" style="margin:-4px 0 8px">' + ohSportWeekLabel(w) + ' · Muscu et Para DC</div><div class="mus-stats">'
