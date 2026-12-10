@@ -5972,20 +5972,41 @@ function musViewCurrent(cur) {
   for (var i = 0; i < cur.exos.length; i++) h += musExoCard(cur.exos[i], i);
   h += '<button type="button" class="mus-btn mus-btn-sec" data-a="pick-add">+ Ajouter un exercice</button>';
   if (cur.exos.length) h += '<button type="button" class="mus-btn mus-btn-main" data-a="finish">Terminer la séance</button>';
-  h += '<button type="button" class="mus-btn mus-btn-ghost" data-a="abandon">' + musConfirmLabel('abandon', 'Abandonner') + '</button>';
+  if (_mus.confirm === 'abandon') {
+    h += '<div class="mus-card mus-confirm" role="alertdialog" aria-label="Abandonner la séance"><div class="mus-confirm-txt"><strong>Abandonner la séance ?</strong><br>Les séries saisies ne seront pas enregistrées.</div>'
+      + '<button type="button" class="mus-btn mus-btn-danger" data-a="abandon">Oui, abandonner</button>'
+      + '<button type="button" class="mus-btn mus-btn-sec" data-a="menu-close">Non, continuer la séance</button></div>';
+  } else {
+    h += '<button type="button" class="mus-btn mus-btn-ghost" data-a="abandon">Abandonner la séance</button>';
+  }
+  if (_mus.menu !== null && _mus.menu !== undefined && cur.exos[_mus.menu]) h += musExoSheet(cur.exos[_mus.menu], _mus.menu);
   return h;
+}
+// B-08 : actions sur un exercice, dans un panneau en bas d'écran
+function musExoSheet(e, i) {
+  var h = '<div class="mus-sheet-back" data-a="menu-close" aria-hidden="true"></div>'
+    + '<div class="mus-sheet" role="dialog" aria-modal="true" aria-label="Modifier ' + musEsc(e.nom) + '"><div class="mus-sheet-grip"></div>'
+    + '<div class="mus-sheet-title">' + musEsc(e.nom) + '</div>';
+  if (_mus.confirm === 'exo-del-' + i) {
+    var nf = e.series.filter(function(s){ return s.fait; }).length;
+    h += '<div class="mus-confirm-txt"><strong>Supprimer cet exercice de la séance ?</strong><br>'
+      + (nf ? nf + ' série' + (nf > 1 ? 's validées seront perdues.' : ' validée sera perdue.') : 'Aucune série n\'a encore été validée.') + '</div>'
+      + '<button type="button" class="mus-btn mus-btn-danger" data-a="exo-del" data-i="' + i + '">Oui, supprimer l\'exercice</button>'
+      + '<button type="button" class="mus-btn mus-btn-sec" data-a="menu" data-i="' + i + '" data-keep="1">Annuler</button>';
+  } else {
+    h += '<button type="button" class="mus-sheet-btn" data-a="pick-swap" data-i="' + i + '"><span class="mus-sheet-ico">⇄</span><span>Remplacer par un autre exercice</span></button>'
+      + '<button type="button" class="mus-sheet-btn" data-a="set-add" data-i="' + i + '" data-keep="1"><span class="mus-sheet-ico">＋</span><span>Ajouter une série</span></button>';
+    if (e.series.length > 1) h += '<button type="button" class="mus-sheet-btn" data-a="set-del" data-i="' + i + '" data-keep="1"><span class="mus-sheet-ico">−</span><span>Retirer la dernière série</span></button>';
+    h += '<button type="button" class="mus-sheet-btn mus-sheet-danger" data-a="exo-del" data-i="' + i + '"><span class="mus-sheet-ico">🗑</span><span>Supprimer l\'exercice</span></button>'
+      + '<button type="button" class="mus-btn mus-btn-sec" data-a="menu-close">Fermer</button>';
+  }
+  return h + '</div>';
 }
 function musExoCard(e, i) {
   var perf = musPerfs(e.id, 1), sug = _mus.noSug ? null : musSuggest(e.id, e.equip);
   var h = '<div class="mus-card mus-exo"><div class="mus-exo-head"><span class="mus-dot" style="background:' + musGroupColor(e.groupe) + '"></span>'
     + '<div class="mus-exo-name">' + musEsc(e.nom) + '<div class="mus-row-sub">' + (perf.length ? 'Dernière fois : ' + musFmtSeries(perf[0].series) : musEsc(musGroupName(e.groupe)) + ' · ' + musEsc(MUS_EQUIP[e.equip] || 'Autre')) + '</div></div>'
-    + '<button type="button" class="mus-more" data-a="menu" data-i="' + i + '" aria-label="Plus d\'options" aria-expanded="' + (_mus.menu === i) + '">⋯</button></div>';
-  if (_mus.menu === i) {
-    h += '<div class="mus-exo-actions">';
-    if (e.series.length > 1) h += '<button type="button" class="mus-link" data-a="set-del" data-i="' + i + '">− Série</button>';
-    h += '<button type="button" class="mus-link" data-a="pick-swap" data-i="' + i + '">Remplacer</button>'
-      + '<button type="button" class="mus-link mus-link-muted" data-a="exo-del" data-i="' + i + '">' + musConfirmLabel('exo-del-' + i, 'Retirer') + '</button></div>';
-  }
+    + '<button type="button" class="mus-edit" data-a="menu" data-i="' + i + '" aria-haspopup="dialog" aria-expanded="' + (_mus.menu === i) + '" aria-label="Modifier ou supprimer ' + musEsc(e.nom) + '">✎ Modifier</button></div>';
   if (sug) h += '<button type="button" class="mus-sug" data-a="sug" data-i="' + i + '">↗ ' + musEsc(sug.txt) + '</button>';
   h += '<div class="mus-set-head"><span></span><span>kg</span><span>Rép.</span><span></span></div>';
   for (var j = 0; j < e.series.length; j++) {
@@ -6001,7 +6022,7 @@ function musExoCard(e, i) {
 function musStepper(f, i, j, val, label) {
   var v = val === '' ? '' : String(val).replace('.', ',');
   return '<div class="mus-stepper"><button type="button" class="mus-step" data-a="step" data-f="' + f + '" data-d="-1" data-i="' + i + '" data-j="' + j + '" aria-label="Diminuer">−</button>'
-    + '<input class="mus-input" id="mus-' + f + '-' + i + '-' + j + '" data-f="' + f + '" data-i="' + i + '" data-j="' + j + '" type="text" inputmode="decimal" autocomplete="off" maxlength="6" value="' + musEsc(v) + '" placeholder="—" aria-label="' + musEsc(label) + '">'
+    + '<input class="mus-input" id="mus-' + f + '-' + i + '-' + j + '" data-f="' + f + '" data-i="' + i + '" data-j="' + j + '" type="text" inputmode="decimal" autocomplete="off" maxlength="6" value="' + musEsc(v) + '" placeholder="' + (f === 'kg' ? 'kg' : 'rép.') + '" aria-label="' + musEsc(label) + '">'
     + '<button type="button" class="mus-step" data-a="step" data-f="' + f + '" data-d="1" data-i="' + i + '" data-j="' + j + '" aria-label="Augmenter">+</button></div>';
 }
 
@@ -6158,7 +6179,8 @@ function musAction(a, el) {
 
   if (a === 'tab') { _mus.tab = v; _mus.exo = null; _mus.detail = null; _mus.flash = null; _mus.panel = null; _mus.menu = null; _mus.newOpen = false; }
   else if (a === 'panel') { _mus.panel = v || null; _mus.srcOpen = false; }
-  else if (a === 'menu') { _mus.menu = (_mus.menu === i) ? null : i; }
+  else if (a === 'menu') { _mus.menu = (el.getAttribute('data-keep') || _mus.menu !== i) ? i : null; }
+  else if (a === 'menu-close') { _mus.menu = null; }
   else if (a === 'new-open') { _mus.newOpen = true; }
   else if (a === 'start') { musStart(null); _mus.tab = 'seance'; _mus.panel = null; _mus.menu = null; }
   else if (a === 'redo') {
@@ -7663,7 +7685,19 @@ function ohSeancesAfficherHistorique() {
 .mus-btn { display: block; width: 100%; min-height: 48px; border-radius: 12px; font: 700 0.95rem var(--font); cursor: pointer; margin-top: 8px; padding: 0 14px; }
 .mus-btn-main { background: var(--green); color: #fff; border: 0; box-shadow: 0 4px 12px rgba(0,200,150,0.3); }
 .mus-btn-sec { background: var(--bg); color: var(--text); border: 1.5px solid var(--border); }
-.mus-btn-ghost { background: transparent; color: var(--muted); border: 0; font-weight: 600; font-size: 0.85rem; }
+.mus-btn-ghost { background: transparent; color: #5b6478; border: 0; font-weight: 600; font-size: 0.95rem; }
+.mus-btn-danger { background: #dc2626; color: #fff; border: 0; }
+.mus-edit { flex: 0 0 auto; margin-left: auto; min-height: 44px; padding: 0 14px; border: 1.5px solid var(--border); border-radius: 999px; background: var(--white, #fff); color: #1a1d2e; font: 700 15px var(--font); cursor: pointer; white-space: nowrap; }
+.mus-edit[aria-expanded="true"] { border-color: var(--green); color: #047857; }
+.mus-confirm { border: 1.5px solid #fecaca; }
+.mus-confirm-txt { font-size: 15px; line-height: 1.45; color: #1a1d2e; margin: 4px 2px 8px; }
+.mus-sheet-back { position: fixed; inset: 0; background: rgba(15,18,30,0.45); z-index: 400; }
+.mus-sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 401; max-width: 540px; margin: 0 auto; background: var(--white, #fff); border-radius: 22px 22px 0 0; padding: 10px 16px calc(18px + env(safe-area-inset-bottom, 0px)); box-shadow: 0 -8px 30px rgba(0,0,0,0.18); }
+.mus-sheet-grip { width: 40px; height: 5px; border-radius: 3px; background: #d6dae3; margin: 0 auto 10px; }
+.mus-sheet-title { font: 800 17px var(--font); color: #1a1d2e; text-align: center; margin-bottom: 10px; }
+.mus-sheet-btn { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 0 14px; margin-top: 8px; border: 1.5px solid var(--border); border-radius: 12px; background: var(--white, #fff); color: #1a1d2e; font: 700 16px var(--font); text-align: left; cursor: pointer; }
+.mus-sheet-ico { width: 24px; text-align: center; font-size: 18px; }
+.mus-sheet-danger { color: #b91c1c; border-color: #fecaca; background: #fff5f5; }
 .mus-link { min-height: 44px; padding: 0 8px; background: none; border: 0; color: var(--green); font: 700 0.85rem var(--font); cursor: pointer; }
 .mus-link-muted { color: var(--muted); }
 .mus-stats { display: flex; gap: 8px; }
