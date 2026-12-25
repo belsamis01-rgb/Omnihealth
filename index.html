@@ -2512,6 +2512,9 @@ function ohJournalBuildSheet() {
     +     '<div style="display:flex;gap:0.3rem;background:#f5f7fa;border-radius:12px;padding:0.3rem;">'
     +       tabsHTML
     +     '</div>'
+    +     '<button type="button" class="scan-open" onclick="ohScanOpen()">'
+    +       '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3M7 8v8M10.5 8v8M13.5 8v8M17 8v8"/></svg>'
+    +       'Scanner un code-barres</button>'
     +   '</div>'
     +   '<div id="oh-journal-content" style="overflow-y:auto;flex:1;padding:0.5rem 0 5rem;">'
     +     contentHTML
@@ -2965,11 +2968,12 @@ function ohJournalBackFromQty() {
 // ── Confirmer l'ajout ──
 function ohJournalConfirmAdd() {
   if (!_ohJournalFood || !_ohJournalMealId) return;
-  ohFoodAddToMeal(_ohJournalMealId, _ohJournalFood, _ohJournalQty);
+  var nom = _ohJournalFood.n, qte = _ohJournalQty; // ohCloseJournal() vide la sélection
+  ohFoodAddToMeal(_ohJournalMealId, _ohJournalFood, qte);
   ohCloseJournal();
   // Rendre la page today
   if (typeof ohTodayRender === 'function') ohTodayRender();
-  ohToast(_ohJournalFood.n + ' ajouté (' + _ohJournalQty + 'g)');
+  ohToast(nom + ' ajouté (' + qte + 'g)');
 }
 
 
@@ -3599,7 +3603,7 @@ function ohTodayRender(mode) {
       if (items.length > 0) {
         var shown = Math.min(items.length, 2);
         for (var fi = 0; fi < shown; fi++) {
-          foodPreview += '<span style="font-size:0.68rem;color:#9098b1">' + (items[fi].name || 'Aliment') + (fi < shown - 1 ? ' · ' : '') + '</span>';
+          foodPreview += '<span style="font-size:0.68rem;color:#9098b1">' + ohEsc(items[fi].name || items[fi].n || 'Aliment') + (fi < shown - 1 ? ' · ' : '') + '</span>';
         }
         if (items.length > 2) foodPreview += '<span style="font-size:0.68rem;color:#9098b1"> +' + (items.length - 2) + '</span>';
       } else {
@@ -6824,6 +6828,201 @@ function ohFoodOnlineBlock() {
 }
 
 
+// ══════════════════════════════════════════════════════════════
+// B-09 : SCANNER DE CODE-BARRES (journal alimentaire)
+// Lecture : zxing-wasm (MIT), chargé au premier scan. Produits : Open Food Facts.
+// ══════════════════════════════════════════════════════════════
+var OH_SCAN_LIB = 'https://cdn.jsdelivr.net/npm/zxing-wasm@3.1.9/dist/';
+var OH_SCAN_SRI = 'sha384-4bgR7L4gLLFj4JAqkIitb1UdvY6YljSWi2e40joYsNNWINRFTKQuWvMBMVIeFOgh';
+var _ohScan = { open: false, seq: 0, stream: null, timer: null, last: '', libP: null, pause: false };
+
+// Code à 8, 12 ou 13 chiffres avec clé de contrôle valide, sinon ''. UPC-A (12) → EAN-13.
+function ohScanCode(v) {
+  var c = String(v == null ? '' : v).replace(/[\s.-]/g, '');
+  if (!/^(\d{8}|\d{12}|\d{13})$/.test(c) || /^0+$/.test(c)) return '';
+  var sum = 0;
+  for (var i = c.length - 2, w = 3; i >= 0; i--, w = 4 - w) sum += parseInt(c.charAt(i), 10) * w;
+  if ((10 - sum % 10) % 10 !== parseInt(c.charAt(c.length - 1), 10)) return '';
+  return c.length === 12 ? '0' + c : c;
+}
+function ohScanCacheGet(code) {
+  try {
+    var m = JSON.parse(localStorage.getItem('oh_codes') || '{}'), f = m && m[code];
+    if (!ohFoodValid(f)) return null;
+    return { n: ohFoodCleanName(f.n), ico: '🛒', cat: 'commerce', kcal: Math.round(f.kcal), prot: ohFoodNum(f.prot), gluc: ohFoodNum(f.gluc), lip: ohFoodNum(f.lip), src: 'off' };
+  } catch(e) { return null; }
+}
+function ohScanCachePut(code, f) {
+  try {
+    var m = JSON.parse(localStorage.getItem('oh_codes') || '{}'); if (!m || typeof m !== 'object' || Array.isArray(m)) m = {};
+    m[code] = { n: f.n, kcal: f.kcal, prot: f.prot, gluc: f.gluc, lip: f.lip, t: Date.now() };
+    var ks = Object.keys(m);
+    if (ks.length > 200) { ks.sort(function(a, b){ return (m[a].t || 0) - (m[b].t || 0); }); while (ks.length > 200) delete m[ks.shift()]; }
+    localStorage.setItem('oh_codes', JSON.stringify(m));
+  } catch(e) {}
+}
+// Deux produits différents ne doivent pas partager le même nom (récents et favoris sont rangés par nom)
+function ohScanUniqueName(f, code) {
+  var same = ohFoodByName(f.n);
+  if (same && (same.kcal !== f.kcal || same.prot !== f.prot || same.gluc !== f.gluc || same.lip !== f.lip)) f.n = f.n.slice(0, 62) + ' (' + code.slice(-4) + ')';
+  return f;
+}
+function ohScanLoadLib() {
+  if (_ohScan.libP) return _ohScan.libP;
+  _ohScan.libP = new Promise(function(ok, ko) {
+    if (window.ZXingWASM) return ok();
+    var s = document.createElement('script');
+    s.src = OH_SCAN_LIB + 'iife/reader/index.js'; s.integrity = OH_SCAN_SRI; s.crossOrigin = 'anonymous';
+    s.onload = ok; s.onerror = function() { s.remove(); ko(new Error('lib')); };
+    document.head.appendChild(s);
+  }).then(function() {
+    return ZXingWASM.prepareZXingModule({
+      overrides: { locateFile: function(path, prefix) { return /\.wasm$/.test(path) ? OH_SCAN_LIB + 'reader/zxing_reader.wasm' : prefix + path; } },
+      fireImmediately: true
+    });
+  });
+  _ohScan.libP.catch(function() { _ohScan.libP = null; }); // nouvel essai possible
+  return _ohScan.libP;
+}
+
+function ohScanOpen() {
+  if (!_ohJournalMealId) return;
+  var el = document.getElementById('oh-scan');
+  if (!el) {
+    el = document.createElement('div'); el.id = 'oh-scan';
+    el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', 'Scanner un code-barres');
+    document.body.appendChild(el);
+  }
+  el.innerHTML = '<video id="oh-scan-video" playsinline muted autoplay></video>'
+    + '<div class="scan-cadre" id="oh-scan-cadre" aria-hidden="true"></div>'
+    + '<button type="button" class="scan-close" onclick="ohScanClose()" aria-label="Fermer le scanner">✕</button>'
+    + '<div class="scan-bas"><div id="oh-scan-msg" class="scan-msg" role="status"></div><div id="oh-scan-actions"></div>'
+    + '<form class="scan-form" onsubmit="ohScanTyped();return false"><input id="oh-scan-input" type="text" inputmode="numeric" autocomplete="off" maxlength="17" placeholder="Ou tape les chiffres du code" aria-label="Chiffres du code-barres"><button type="submit">OK</button></form></div>';
+  _ohScan.open = true;
+  ohScanStart();
+}
+function ohScanStop() {
+  if (_ohScan.timer) { clearTimeout(_ohScan.timer); _ohScan.timer = null; }
+  if (_ohScan.stream) { _ohScan.stream.getTracks().forEach(function(t) { t.stop(); }); _ohScan.stream = null; }
+  var v = document.getElementById('oh-scan-video'); if (v) v.srcObject = null;
+  var c = document.getElementById('oh-scan-cadre'); if (c) c.style.display = 'none';
+}
+function ohScanClose() {
+  _ohScan.open = false; _ohScan.seq++;
+  ohScanStop();
+  var el = document.getElementById('oh-scan'); if (el) el.remove();
+}
+function ohScanMsg(txt, actions) {
+  var m = document.getElementById('oh-scan-msg'), a = document.getElementById('oh-scan-actions');
+  if (m) m.textContent = txt;
+  if (a) a.innerHTML = actions || '';
+}
+function ohScanStart() {
+  if (!_ohScan.open) return;
+  var seq = ++_ohScan.seq;
+  ohScanStop(); _ohScan.last = '';
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { ohScanMsg('Caméra indisponible ici. Tape les chiffres sous le code-barres.'); return; }
+  ohScanMsg('Ouverture de la caméra…');
+  navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } } }).then(function(stream) {
+    if (seq !== _ohScan.seq || !_ohScan.open) { stream.getTracks().forEach(function(t) { t.stop(); }); return; }
+    _ohScan.stream = stream;
+    var v = document.getElementById('oh-scan-video'); v.srcObject = stream;
+    var pl = v.play(); if (pl && pl.catch) pl.catch(function() {});
+    document.getElementById('oh-scan-cadre').style.display = 'block';
+    return ohScanLoadLib().then(function() {
+      if (seq !== _ohScan.seq) return;
+      ohScanMsg('Place le code-barres dans le cadre');
+      ohScanLoop(seq, document.createElement('canvas'));
+    }, function() {
+      if (seq !== _ohScan.seq) return;
+      ohScanStop();
+      ohScanMsg('Lecteur indisponible. Vérifie ta connexion, ou tape les chiffres du code.', '<button type="button" class="scan-btn" onclick="ohScanStart()">Réessayer</button>');
+    });
+  }).catch(function(e) {
+    if (seq !== _ohScan.seq) return;
+    ohScanStop();
+    ohScanMsg(e && (e.name === 'NotAllowedError' || e.name === 'SecurityError')
+      ? 'Accès à la caméra refusé. Autorise-la dans les réglages du navigateur, ou tape les chiffres du code.'
+      : 'Caméra indisponible. Tape les chiffres sous le code-barres.');
+  });
+}
+function ohScanLoop(seq, cv) {
+  if (seq !== _ohScan.seq || !_ohScan.open) return;
+  var next = function() { if (seq === _ohScan.seq) _ohScan.timer = setTimeout(function() { ohScanLoop(seq, cv); }, 120); };
+  var v = document.getElementById('oh-scan-video');
+  if (!v || v.readyState < 2 || !v.videoWidth) return next();
+  var img;
+  try {
+    var k = Math.min(1, 1280 / Math.max(v.videoWidth, v.videoHeight));
+    cv.width = Math.round(v.videoWidth * k); cv.height = Math.round(v.videoHeight * k);
+    var cx = cv.getContext('2d', { willReadFrequently: true });
+    cx.drawImage(v, 0, 0, cv.width, cv.height);
+    img = cx.getImageData(0, 0, cv.width, cv.height);
+  } catch(e) { return next(); }
+  ZXingWASM.readBarcodes(img, { formats: ['EAN13', 'EAN8', 'UPCA'], tryHarder: true, maxNumberOfSymbols: 1 }).then(function(res) {
+    if (seq !== _ohScan.seq) return;
+    var code = res && res[0] && res[0].isValid !== false ? ohScanCode(res[0].text) : '';
+    if (code && code === _ohScan.last) { // deux lectures identiques de suite : pas d'erreur de lecture
+      if (navigator.vibrate) { try { navigator.vibrate(60); } catch(e) {} }
+      return ohScanLookup(code);
+    }
+    if (code) _ohScan.last = code;
+    next();
+  }, next);
+}
+function ohScanTyped() {
+  var i = document.getElementById('oh-scan-input'); if (!i) return;
+  var code = ohScanCode(i.value);
+  if (!code) { ohScanMsg('Ce code n\'est pas valide. Vérifie les 8 ou 13 chiffres sous les barres.'); return; }
+  i.blur(); ohScanLookup(code);
+}
+function ohScanFound(food) {
+  ohScanClose();
+  _ohJournalFood = food; _ohJournalQty = 100;
+  ohFoodKeepOnline(food);
+  ohJournalBuildQtyPicker();
+}
+function ohScanManual(btn) {
+  var nom = btn ? (btn.getAttribute('data-nom') || '') : '';
+  ohScanClose(); ohJournalSetTab('manuel');
+  var n = document.getElementById('manu-name'); if (n && nom) n.value = nom;
+}
+function ohScanLookup(code) {
+  var seq = ++_ohScan.seq;
+  ohScanStop();
+  var again = '<button type="button" class="scan-btn" onclick="ohScanStart()">Scanner un autre produit</button>';
+  var manual = function(nom) { return '<button type="button" class="scan-btn" data-nom="' + ohFoodCleanName(nom) + '" onclick="ohScanManual(this)">Saisir à la main</button>'; };
+  var cached = ohScanCacheGet(code);
+  if (cached) { ohScanFound(cached); return; }
+  ohScanMsg('Code ' + code + ' lu. Recherche dans Open Food Facts…');
+  var ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+  var timer = setTimeout(function() { if (ctrl) ctrl.abort(); }, 12000);
+  fetch('https://world.openfoodfacts.org/api/v3/product/' + code + '?fields=code,product_name_fr,product_name,brands,nutriments', ctrl ? { signal: ctrl.signal } : {})
+    .then(function(r) { if (r.status === 404) return { product: null }; if (!r.ok) throw new Error('http'); return r.json(); })
+    .then(function(j) {
+      if (seq !== _ohScan.seq || !_ohScan.open) return;
+      if (!j || !j.product) { ohScanMsg('Produit introuvable (code ' + code + ').', manual('') + again); return; }
+      var food = ohFoodFromOFF(j.product);
+      if (!food) {
+        var nom = ohFoodCleanName(j.product.product_name_fr || j.product.product_name);
+        ohScanMsg((nom ? '« ' + nom + ' »' : 'Ce produit') + ' est connu, mais sans ses calories. Elles sont sur l\'emballage.', manual(nom) + again); return;
+      }
+      ohScanUniqueName(food, code); ohScanCachePut(code, food); ohScanFound(food);
+    })
+    .catch(function() {
+      if (seq !== _ohScan.seq || !_ohScan.open) return;
+      ohScanMsg('Recherche impossible pour l\'instant. Vérifie ta connexion.', '<button type="button" class="scan-btn" onclick="ohScanLookup(\'' + code + '\')">Réessayer</button>' + manual(''));
+    })
+    .then(function() { clearTimeout(timer); });
+}
+// Caméra coupée dès que l'app passe en arrière-plan, relancée au retour
+document.addEventListener('visibilitychange', function() {
+  if (!_ohScan.open) return;
+  if (document.hidden) { if (_ohScan.stream) { _ohScan.seq++; ohScanStop(); _ohScan.pause = true; } }
+  else if (_ohScan.pause) { _ohScan.pause = false; ohScanStart(); }
+});
+
+
 // ═══════════════════════════════════════════
 //  MODULE SÉANCES (injected)
 // ═══════════════════════════════════════════
@@ -7931,6 +8130,20 @@ function ohSeancesAfficherHistorique() {
 .sp-award.ok .sp-award-nom { color: #06694f; }
 .sp-award.ok .sp-award-val { color: #06694f; }
 .mus-flash-award { margin-top: 6px; font-weight: 800; }
+/* Scanner de code-barres (B-09) */
+.scan-open { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 48px; margin: 10px 0 6px; border: none; border-radius: 14px; background: #1a1d2e; color: #fff; font: 700 0.95rem var(--font); cursor: pointer; }
+#oh-scan { position: fixed; inset: 0; z-index: 10050; background: #0c0e16; display: flex; flex-direction: column; justify-content: flex-end; overflow: hidden; }
+#oh-scan video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.scan-cadre { display: none; position: absolute; left: 50%; top: 36%; width: min(80vw, 340px); height: 170px; transform: translate(-50%, -50%); border: 3px solid #fff; border-radius: 20px; box-shadow: 0 0 0 200vmax rgba(0,0,0,0.45); }
+.scan-close { position: absolute; top: calc(12px + env(safe-area-inset-top, 0px)); right: 14px; width: 48px; height: 48px; border: none; border-radius: 50%; background: rgba(0,0,0,0.65); color: #fff; font-size: 1.2rem; cursor: pointer; }
+.scan-bas { position: relative; background: #fff; border-radius: 24px 24px 0 0; padding: 18px 16px calc(18px + env(safe-area-inset-bottom, 0px)); }
+.scan-msg { font: 700 1rem/1.4 var(--font); color: #1a1d2e; text-align: center; margin-bottom: 12px; overflow-wrap: anywhere; }
+.scan-btn { display: block; width: 100%; min-height: 48px; margin-bottom: 8px; border: none; border-radius: 14px; background: #eef1f5; color: #1a1d2e; font: 700 0.95rem var(--font); cursor: pointer; }
+.scan-btn:first-child { background: #1a1d2e; color: #fff; }
+.scan-form { display: flex; gap: 8px; margin: 0; }
+.scan-form input { flex: 1; min-width: 0; min-height: 48px; border: 1.5px solid #8a93a6; border-radius: 14px; padding: 0 12px; font: 600 1rem var(--font); color: #1a1d2e; background: #fff; }
+.scan-form input::placeholder { color: #5f687a; opacity: 1; }
+.scan-form button { min-width: 60px; min-height: 48px; border: none; border-radius: 14px; background: #1a1d2e; color: #fff; font: 700 1rem var(--font); cursor: pointer; }
 /* Recherche d'aliments en ligne */
 .of-btn { display: block; width: 100%; min-height: 46px; margin: 10px 0 4px; border: 1.5px dashed #c9d1dc; border-radius: 14px; background: #fff; color: #1a1d2e; font: 700 0.84rem var(--font); cursor: pointer; padding: 6px 10px; }
 .of-note { text-align: center; font-size: 0.72rem; color: #9098b1; padding: 8px 4px; }
