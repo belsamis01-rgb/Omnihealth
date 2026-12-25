@@ -854,17 +854,6 @@ select.input-field {
   transition: width 0.4s ease;
 }
 
-/* Bouton soirée festive */
-.btn-festif {
-  width: 100%; padding: 0.9rem 1rem;
-  background: linear-gradient(135deg, #f59e0b, #ec4899);
-  border-radius: var(--radius-md);
-  color: white; font-weight: 800; font-size: 0.9rem;
-  display: flex; align-items: center; justify-content: center; gap: 0.5rem;
-  box-shadow: 0 4px 16px rgba(245,158,11,0.3);
-  margin-bottom: 0.75rem;
-}
-
 /* Bien-être */
 .wellness-grid {
   display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem;
@@ -3339,33 +3328,19 @@ function ohTodayRender(mode) {
     var kcalMangee  = tot.kcal;
     var kcalRestant = Math.max(0, goalKcal + sportJour.kcal - kcalMangee);
 
-    // ── Score santé (0–100) ──
-    var pKcal  = goalKcal > 0 ? Math.min(tot.kcal / goalKcal, 1) : 0;
-    var pEau   = goalEau  > 0 ? Math.min(eauVerres / goalEau, 1)  : 0;
-    var pSomm  = sommeilH ? Math.min(sommeilH / 8, 1)              : 0;
-    var pStres = Math.max(0, (10 - stressVal) / 9);
-    var score  = Math.round((pKcal * 0.35 + pEau * 0.25 + pSomm * 0.25 + pStres * 0.15) * 100);
-    var scoreColor = score >= 75 ? '#00c896' : score >= 45 ? '#f59e0b' : '#f87171';
-
     // ── Streak ──
     var streak = 0;
     try {
       streak = ohSerie();
     } catch(e) {}
 
-    // ── IMC ──
-    var imcVal = (OH_profile && OH_profile.imc) ? OH_profile.imc : null;
-    var imcCat = '';
-    if (imcVal) {
-      imcCat = imcVal < 18.5 ? 'Insuffisance' : imcVal < 25 ? 'Normal' : imcVal < 30 ? 'Surpoids' : 'Obésité';
-    }
-
     // ── Anneau central Yazio-style (grand SVG) ──
     var ringR = 70; var ringW = 11;
     var ringCirc = 2 * 3.14159 * ringR;
     var ringPct = goalKcal > 0 ? Math.min(kcalMangee / goalKcal, 1) : 0;
     var ringDash = (ringPct * ringCirc).toFixed(1);
-    var ringColor = kcalMangee > goalKcal ? '#f87171' : '#1a1d2e';
+    var ringColor = kcalMangee > goalKcal ? '#f59e0b' : '#1a1d2e';
+    var depasse = kcalMangee - goalKcal - sportJour.kcal; // au-delà de l'objectif du jour
     var mainRingSVG = '<svg width="170" height="170" viewBox="0 0 170 170" style="display:block;margin:0 auto">'
       + '<circle cx="85" cy="85" r="' + ringR + '" fill="none" stroke="#e8ecf0" stroke-width="' + ringW + '"/>'
       + '<circle cx="85" cy="85" r="' + ringR + '" fill="none" stroke="' + ringColor + '" stroke-width="' + ringW + '"'
@@ -3373,26 +3348,11 @@ function ohTodayRender(mode) {
       + ' stroke-linecap="round" transform="rotate(-90 85 85)"/>'
       + '<text x="85" y="72" text-anchor="middle" font-size="28" font-weight="900" fill="#1a1d2e">' + kcalMangee + '</text>'
       + '<text x="85" y="90" text-anchor="middle" font-size="11" font-weight="600" fill="#9098b1">MANGÉES</text>'
-      + '<text x="85" y="108" text-anchor="middle" font-size="13" font-weight="700" fill="#00c896">' + kcalRestant + ' kcal restantes</text>'
+      + '<text x="85" y="108" text-anchor="middle" font-size="13" font-weight="700" fill="' + (depasse > 0 ? '#b45309' : '#00c896') + '">' + (depasse > 0 ? depasse + ' kcal au-dessus' : kcalRestant + ' kcal restantes') + '</text>'
       + '</svg>';
 
-    // 3 stats sous l'anneau
-    var statsRow = '<div style="display:flex;justify-content:space-around;margin-top:0.5rem;padding:0 0.5rem">'
-      + '<div style="text-align:center">'
-      +   '<div style="font-size:1.3rem;font-weight:900;color:#1a1d2e">' + kcalMangee + '</div>'
-      +   '<div style="font-size:0.68rem;font-weight:600;color:#9098b1;letter-spacing:0.05em">MANGÉES</div>'
-      + '</div>'
-      + '<div style="text-align:center">'
-      +   '<div style="font-size:1.3rem;font-weight:900;color:#00c896">' + kcalRestant + '</div>'
-      +   '<div style="font-size:0.68rem;font-weight:600;color:#9098b1;letter-spacing:0.05em">RESTANTES</div>'
-      + '</div>'
-      + '<div style="text-align:center">'
-      +   '<div style="font-size:1.3rem;font-weight:900;color:#f59e0b">' + kcalDepense + '</div>'
-      +   '<div style="font-size:0.68rem;font-weight:600;color:#9098b1;letter-spacing:0.05em">DÉPENSE ESTIMÉE</div>'
-      + '</div>'
-      + '</div>'
-      + '<p class="oh-depense-info" style="margin:0.6rem 0.4rem 0;font-size:13px;line-height:1.4;color:#5b6478;text-align:center">'
-      +   'Dépense estimée : ce que ton corps dépense sur une journée habituelle, calculée à partir de ton profil, même sans activité saisie. '
+    var statsRow = '<p class="oh-depense-info" style="margin:0.6rem 0.4rem 0;font-size:13px;line-height:1.4;color:#5b6478;text-align:center">'
+      +   'Dépense estimée : <strong style="color:#1a1d2e">' + kcalDepense + ' kcal</strong> sur une journée habituelle, d\'après ton profil. '
       +   (kcalSeances > 0
             ? 'Séances du jour : <strong style="color:#1a1d2e">+' + kcalSeances + ' kcal</strong>, ajoutées à tes calories restantes.'
             : 'Aucune séance enregistrée aujourd\'hui.')
@@ -3414,62 +3374,13 @@ function ohTodayRender(mode) {
       + macroBar('Lipides', tot.lip || 0, Math.round(goalKcal * 0.3 / 9), '#f59e0b')
       + '</div>';
 
-    // Streak badge en haut à droite de la carte
-    var badgeEmoji = streak >= 30 ? '🏆' : streak >= 14 ? '🥇' : streak >= 7 ? '🥈' : streak >= 3 ? '🥉' : '🌱';
-    var streakBadge = '<div style="position:absolute;top:1rem;right:1rem;display:flex;align-items:center;gap:0.3rem;background:rgba(255,149,0,0.1);border-radius:99px;padding:0.3rem 0.65rem">'
-      + '<span style="font-size:1rem">🔥</span>'
-      + '<span style="font-size:0.78rem;font-weight:800;color:#f59e0b">' + streak + 'j</span>'
-      + '</div>';
-
     var card1 = '<div class="oh-today-card" style="position:relative;padding-bottom:1rem">'
-      + streakBadge
       + '<div style="text-align:center;padding:0.5rem 0 0.3rem">'
       + '<div style="font-size:0.78rem;font-weight:700;color:#9098b1;letter-spacing:0.08em;text-transform:uppercase;margin-bottom:0.6rem">Journal du jour</div>'
       + mainRingSVG
       + statsRow
       + '</div>'
       + macrosRow
-      + '</div>';
-
-    // ─── CARTE 2 : 4 métriques rapides ───
-    var poidsActuel = (OH_profile && OH_profile.poids) ? OH_profile.poids : null;
-
-    function metricCard(icon, val, lbl, sub, color) {
-      return '<div class="oh-metric-chip" style="border-top:3px solid ' + color + '">'
-           + '<div class="oh-metric-icon">' + icon + '</div>'
-           + '<div class="oh-metric-val" style="color:' + color + '">' + val + '</div>'
-           + '<div class="oh-metric-lbl">' + lbl + '</div>'
-           + '<div class="oh-metric-sub">' + sub + '</div>'
-           + '</div>';
-    }
-    var card2 = '<div class="oh-today-card">'
-      + '<div class="oh-tc-header"><span class="oh-tc-icon">&#128203;</span><span class="oh-tc-title">Métriques du jour</span></div>'
-      + '<div class="oh-metrics-grid">'
-      + metricCard('⚖️', poidsActuel ? poidsActuel + ' kg' : '—', 'Poids', imcCat ? 'IMC ' + imcVal : 'Non renseigné', '#3b82f6')
-      + metricCard('🎯', goalKcal + ' kcal', 'Objectif', (OH_profile && OH_profile.objectif) ? ({perte:'Perte',equilibre:'Équilibre',prise:'Prise masse',sante:'Santé'}[OH_profile.objectif]||'') : '', '#00c896')
-      + metricCard('💧', eauVerres + '/8', 'Verres eau', eauVerres >= 8 ? '✅ Objectif atteint' : (8-eauVerres) + ' restant(s)', '#38bdf8')
-      + metricCard('😴', sommeilH ? sommeilH + ' h' : '—', 'Sommeil', sommeilH ? (sommeilH >= 7 ? 'Récupération OK' : 'Insuffisant') : 'Non renseigné', '#8b5cf6')
-      + '</div></div>';
-
-    // ─── CARTE 3 : Streak + badge ───
-    var streakDots = '';
-    for (var sd = 0; sd < 7; sd++) {
-      var sdActive = sd < (streak % 7 || (streak > 0 ? 7 : 0));
-      streakDots += '<div style="width:32px;height:32px;border-radius:50%;background:' + (sdActive ? '#f59e0b' : '#e8ecf0') + ';display:flex;align-items:center;justify-content:center;font-size:0.85rem">' + (sdActive ? '🔥' : '') + '</div>';
-    }
-    var card3 = '<div class="oh-today-card">'
-      + '<div class="oh-tc-header">'
-      + '<span style="font-size:2rem">' + badgeEmoji + '</span>'
-      + '<div style="flex:1">'
-      + '<div style="font-size:0.95rem;font-weight:800;color:#1a1d2e">Série actuelle</div>'
-      + '<div style="font-size:0.75rem;color:#9098b1">Une séance ou un repas saisi par jour</div>'
-      + '</div>'
-      + '<div style="background:#fff3e0;border-radius:99px;padding:0.3rem 0.8rem;text-align:center">'
-      + '<div style="font-size:1.2rem;font-weight:900;color:#f59e0b">' + streak + '</div>'
-      + '<div style="font-size:0.6rem;color:#f59e0b;font-weight:700">' + (streak > 1 ? 'JOURS' : 'JOUR') + '</div>'
-      + '</div></div>'
-      + '<div style="display:flex;gap:0.4rem;margin:0.7rem 0 0.3rem">' + streakDots + '</div>'
-      + '<div style="font-size:0.78rem;color:var(--muted)">' + (streak === 0 ? 'Lance ta première série aujourd\'hui !' : 'Bravo ' + (OH_profile && OH_profile.prenom ? OH_profile.prenom : '') + ' ! Continue sur ta lancée 💪') + '</div>'
       + '</div>';
 
     // ─── CARTE 4 : Alimentation — repas avec anneaux style Yazio ───
@@ -3546,8 +3457,7 @@ function ohTodayRender(mode) {
     }
     mealsHTML += '</div>';
     var card4 = '<div class="oh-today-card">'
-      + '<div class="oh-tc-header"><span class="oh-tc-icon">🍽️</span><span class="oh-tc-title">Alimentation</span>'
-      + '<button onclick="ohOpenFestif()" type="button" class="oh-tc-link">🥂 Festif</button></div>'
+      + '<div class="oh-tc-header"><span class="oh-tc-icon">🍽️</span><span class="oh-tc-title">Alimentation</span></div>'
       + mealsHTML + '</div>';
 
     // ─── CARTE 5 : Bien-être ───
@@ -3557,14 +3467,14 @@ function ohTodayRender(mode) {
       + '<div class="oh-tc-header"><span class="oh-tc-icon">&#127807;</span><span class="oh-tc-title">Bien-être</span></div>'
       + '<div class="oh-wellbeing-grid">'
       + '<div class="oh-wb-item">'
-      + '<div class="oh-wb-label">' + stressEmoji + ' Stress</div>'
+      + '<div class="oh-wb-label">' + (localStorage.getItem('oh_stress_' + ohTodayKey()) ? stressEmoji : '🙂') + ' Stress</div>'
       + '<input type="range" min="1" max="10" value="' + stressVal + '" oninput="ohSetStress(this.value)" style="width:100%;accent-color:#f59e0b;height:4px">'
-      + '<div style="display:flex;justify-content:space-between;font-size:0.65rem;color:#999"><span>Zen</span><span id="stress-label">' + (stressMsgs[stressVal]||'') + ' (' + stressVal + '/10)</span><span>Surmenage</span></div>'
+      + '<div style="display:flex;justify-content:space-between;font-size:0.65rem;color:#999"><span>Zen</span><span id="stress-label">' + (localStorage.getItem('oh_stress_' + ohTodayKey()) ? (stressMsgs[stressVal]||'') + ' (' + stressVal + '/10)' : 'À noter') + '</span><span>Surmenage</span></div>'
       + '</div>'
       + '<div class="oh-wb-item" style="display:flex;align-items:center;justify-content:space-between">'
       + '<div><div class="oh-wb-label">&#128564; Sommeil</div>'
       + '<div style="font-size:1.1rem;font-weight:800;color:#8b5cf6">' + (sommeilH ? sommeilH + ' h' : '—') + '</div></div>'
-      + '<button onclick="ohOpenSommeil()" type="button" class="oh-tc-link" style="font-size:0.78rem">Saisir</button>'
+      + '<button onclick="ohOpenSommeil()" type="button" class="oh-tc-link" style="font-size:0.95rem;min-height:44px;min-width:64px">' + (sommeilH ? 'Modifier' : 'Saisir') + '</button>'
       + '</div>'
       + '</div></div>';
 
@@ -3584,27 +3494,17 @@ function ohTodayRender(mode) {
     var bilanBtn = '<button onclick="ohShowDailyBalance()" type="button" class="oh-bilan-btn">'
                  + '&#128202; Voir mon bilan complet du jour</button>';
 
-    // ─── Bouton festif ───
-    var festifBtn = '<button onclick="ohOpenFestif()" type="button"'
-                  + ' style="width:100%;padding:0.7rem;background:linear-gradient(135deg,#f59e0b,#ec4899);'
-                  + 'border:none;border-radius:14px;color:#fff;font-size:0.85rem;font-weight:700;cursor:pointer;margin-bottom:0.75rem;">'
-                  + '&#127870; Soir&#233;e festive ? Aucun jugement !</button>';
-
     // ─── Assembler ───
     if (mode === 'nutrition') {
       page.innerHTML = '<div style="padding:1rem 1rem 7rem">' + card1 + ohNutAddBtn() + card4 + eauHTML2 + '<div id="nut-histo">' + ohNutHisto() + '</div>' + bilanBtn + '</div>';
       return;
     }
+    // B-05 : trois cartes (calories, séance, action du moment), puis bien-être. Chaque donnée une seule fois.
     page.innerHTML = '<div style="padding:1rem 1rem 7rem">'
-      + card1
-      + ((typeof ohSportTodayCard === 'function') ? ohSportTodayCard() : '')
-      + card2
-      + card3
-      + card4
+      + ohAujCalories(kcalMangee, goalKcal, sportJour.kcal, streak)
+      + ohSportTodayCard()
+      + ohAujAction(eauVerres, sommeilH)
       + card5
-      + eauHTML2
-      + festifBtn
-      + bilanBtn
       + '</div>';
 
     ohInitDate();
@@ -3624,6 +3524,36 @@ function ohTodayRender(mode) {
   }
 }
 
+// ── B-05 : cartes d'Aujourd'hui ──
+function ohAujCalories(mange, but, sport, serie) {
+  var total = but + sport, reste = total - mange, pct = total > 0 ? Math.min(100, Math.round(mange / total * 100)) : 0;
+  return '<div class="oh-today-card pr-card"><div class="auj-tete"><h2 class="pr-titre">Calories</h2>'
+    + (serie > 0 ? '<span class="auj-serie" title="Jours avec une séance ou un repas saisi">🔥 ' + serie + ' jour' + (serie > 1 ? 's' : '') + '</span>' : '') + '</div>'
+    + '<button type="button" class="auj-lien" onclick="ohSwitchPage(\'nutrition\')" aria-label="Voir le détail dans Nutrition"><span class="pr-val">' + Math.abs(reste).toLocaleString('fr-FR') + ' <span>kcal ' + (reste >= 0 ? 'restantes' : 'au-dessus') + '</span></span><i aria-hidden="true">›</i></button>'
+    + '<div class="auj-barre"><i style="width:' + pct + '%' + (reste < 0 ? ';background:var(--orange)' : '') + '"></i></div>'
+    + '<p class="pr-txt">' + mange.toLocaleString('fr-FR') + ' mangées sur ' + total.toLocaleString('fr-FR') + (sport > 0 ? ', séance comprise' : '') + '</p>'
+    + ohNutAddBtn() + '</div>';
+}
+// Une seule action, la plus utile maintenant
+function ohAujChoix(h, cur, eau, sommeil, joursPesee) {
+  if (cur) return cur.date && cur.date < musDateKey()
+    ? { t: 'Une séance est restée ouverte depuis le ' + ohJourCourt(cur.date), d: 'Termine-la ou abandonne-la pour en démarrer une nouvelle.', b: 'Ouvrir la séance', a: "ohSwitchPage('muscu')" }
+    : { t: 'Ta séance est en cours', d: '', b: 'Reprendre la séance', a: "ohSwitchPage('muscu')" };
+  if (h >= 5 && h < 12 && !sommeil) return { t: 'Combien d\'heures as-tu dormi ?', d: '', b: 'Noter mon sommeil', a: 'ohOpenSommeil()' };
+  if ((h >= 12 && eau < 3) || (h >= 17 && eau < 6)) return { t: 'Pense à boire', d: eau + ' verre' + (eau > 1 ? 's' : '') + ' sur 8 aujourd\'hui.', b: 'J\'ai bu un verre', a: 'ohSetWater(' + (eau + 1) + ')' };
+  if (joursPesee === null || joursPesee >= 7) return { t: joursPesee === null ? 'Suis ton poids' : 'Ta dernière pesée date de ' + joursPesee + ' jours', d: '', b: 'Ajouter une pesée', a: 'ohPoidsAjout()' };
+  return null;
+}
+function ohAujAction(eau, sommeil) {
+  try {
+    var l = ohPoidsLog(), der = l.length ? l[l.length - 1].d : '', n = null;
+    if (der) { var a = der.split('-'), b = musDateKey().split('-'); n = Math.round((Date.UTC(+b[0], +b[1] - 1, +b[2]) - Date.UTC(+a[0], +a[1] - 1, +a[2])) / 86400000); }
+    var x = ohAujChoix(new Date().getHours(), musLoadCurrent(), eau, sommeil, n);
+    if (!x) return '<div class="oh-today-card pr-card"><h2 class="pr-titre">Tout est à jour</h2><p class="pr-txt">Rien d\'autre à noter pour le moment.</p></div>';
+    return '<div class="oh-today-card pr-card"><h2 class="pr-titre">' + x.t + '</h2>' + (x.d ? '<p class="pr-txt">' + x.d + '</p>' : '') + '<button type="button" class="sp-btn" onclick="' + x.a + '">' + x.b + '</button></div>';
+  } catch(e) { return ''; }
+}
+
 function ohSetWater(n) {
   OH_today_water = n;
   localStorage.setItem('oh_water_' + ohTodayKey(), n);
@@ -3635,8 +3565,8 @@ function ohSetStress(val) {
   localStorage.setItem('oh_stress_' + ohTodayKey(), val);
   var lbl = document.getElementById('stress-label');
   if (lbl) {
-    var msgs = ['','Tres calme','Calme','Serein','Legerement tendu','Tendu','Assez stresse','Stresse','Tres stresse','Extremement stresse','Surmenage'];
-    lbl.textContent = 'Niveau ' + val + '/10 — ' + (msgs[parseInt(val)] || '');
+    var msgs = ['','Zen','Calme','Serein','Léger','Tendu','Stressé','Très stressé','Épuisé','Débordé','Surmenage'];
+    lbl.textContent = (msgs[parseInt(val)] || '') + ' (' + val + '/10)';
   }
 }
 
@@ -3703,7 +3633,6 @@ function ohRepeatYesterdayMeals() {
   }
 }
 
-function ohOpenFestif()  { ohToast('Aucun jugement ! Module en construction...'); }
 function ohOpenSommeil() {
   // Custom modal — prompt() bloqué sur iOS WebView
   var existing = document.getElementById('oh-sommeil-modal');
@@ -3756,6 +3685,7 @@ function ohShowDailyBalance() {
   if (OH_profile && OH_profile.nutGoal && OH_profile.nutGoal.kcal) {
     goalKcal = OH_profile.nutGoal.kcal;
   }
+  goalKcal += ohSportDay(musDateKey()).kcal; // même calcul que dans Aujourd'hui et Nutrition
   var diff = tot.kcal - goalKcal;
 
   var existing = document.getElementById('oh-balance-modal');
@@ -3770,15 +3700,20 @@ function ohShowDailyBalance() {
     emoji   = diff > 600 ? '😅' : '🤔';
     titre   = '+' + diff + ' kcal au-dessus';
     message = diff < 300
-      ? 'Un petit écart, pas de souci ! Voici quelques actions simples pour rééquilibrer.'
+      ? 'Un petit écart, pas de souci !'
       : diff < 600
-      ? 'Journée un peu chargée — ça arrive. Quelques actions simples suffisent à compenser.'
-      : 'Un écart plus important, mais rien d\'irréparable. L\'important c\'est ce que tu fais maintenant.';
+      ? 'Journée un peu chargée, ça arrive.'
+      : 'Un écart plus important, mais rien de grave.';
     couleur = '#f59e0b';
+  } else if (isUnder && new Date().getHours() < 20) {
+    emoji   = '🍽️';
+    titre   = Math.abs(diff) + ' kcal restantes';
+    message = 'La journée n\'est pas terminée.';
+    couleur = '#3b82f6';
   } else if (isUnder) {
-    emoji   = '⚠️';
+    emoji   = '🌙';
     titre   = Math.abs(diff) + ' kcal en dessous';
-    message = 'Tu n\'as pas atteint ton objectif aujourd\'hui. Un léger déficit est ok, mais assure-toi de manger suffisamment.';
+    message = 'Tu es sous ton objectif aujourd\'hui. Assure-toi de manger suffisamment.';
     couleur = '#3b82f6';
   } else {
     emoji   = '✅';
@@ -3790,19 +3725,15 @@ function ohShowDailyBalance() {
   // Conseils (pas de template literals)
   var conseils;
   if (isOver) {
-    var kcalBrule = Math.round(Math.abs(diff) * 0.4);
-    var nextMeal  = Math.max(200, Math.round(goalKcal / 3 - diff * 0.5));
     conseils = [
-      { ico:'🚶', titre:'Marche digestive (20-30 min)',    desc:'Une marche après le repas brûle environ ' + kcalBrule + ' kcal et stabilise ta glycémie. 20 minutes suffisent.' },
-      { ico:'🏃', titre:'Séance cardio légère',             desc: diff < 400 ? '30 min de vélo ou natation compensent ce surplus sans fatigue.' : '45 min de cardio modéré — elliptique, natation, vélo — suffisent à rééquilibrer.' },
-      { ico:'🥗', titre:'Prochain repas allégé (~' + nextMeal + ' kcal)', desc:'Légumes + protéines maigres, sans féculent. Ton corps ne ressentira pas la différence.' },
-      { ico:'💧', titre:'Boire 2 grands verres d\'eau',      desc:'L\'eau aide à réduire la sensation de lourdeur, accélère le transit et réduit les fringales du lendemain.' },
+      { ico:'🌿', titre:'Rien à rattraper', desc:'Une journée au-dessus ne change pas grand-chose. C\'est la moyenne sur la semaine qui compte.' },
+      { ico:'🥗', titre:'Au prochain repas', desc:'Mange à ta faim, avec des légumes et une source de protéines.' },
+      { ico:'💧', titre:'Pense à boire', desc:'Un ou deux grands verres d\'eau.' },
     ];
   } else if (isUnder) {
     conseils = [
-      { ico:'🥜', titre:'En-cas protéiné avant de dormir',  desc:'Une poignée d\'amandes, un yaourt grec ou du fromage blanc 0% — légers et rassasiants.' },
-      { ico:'🍌', titre:'Fruit + beurre de cacahuète',       desc:'Une banane avec 1 cuillère de beurre de cacahuète apporte glucides et protéines sans alourdir.' },
-      { ico:'⚠️', titre:'Déficit important à surveiller',    desc:'Un déficit régulier >500 kcal ralentit le métabolisme. Essaie de manger un peu plus demain matin.' },
+      { ico:'🥜', titre:'Si tu as faim', desc:'Une poignée d\'amandes, un yaourt grec ou du fromage blanc.' },
+      { ico:'🍌', titre:'Fruit et beurre de cacahuète', desc:'Une banane avec une cuillère de beurre de cacahuète apporte glucides et protéines.' },
     ];
   } else {
     conseils = [
@@ -3815,7 +3746,7 @@ function ohShowDailyBalance() {
   var macrosHTML = '';
   var macros = [
     {lbl:'Kcal',      val:String(tot.kcal),          c:couleur},
-    {lbl:'Proteines', val:tot.prot + 'g',             c:'#3b82f6'},
+    {lbl:'Protéines', val:tot.prot + 'g',             c:'#3b82f6'},
     {lbl:'Glucides',  val:tot.gluc + 'g',             c:'#f59e0b'},
     {lbl:'Lipides',   val:tot.lip  + 'g',             c:'#ec4899'},
   ];
@@ -3841,7 +3772,7 @@ function ohShowDailyBalance() {
                  + '</div></div>';
   }
 
-  var conseilsTitre = isOver ? '&#128161; Actions pour r&#233;&#233;quilibrer' : isUnder ? '&#128161; Conseils' : '&#127942; Points forts du jour';
+  var conseilsTitre = isOver ? '&#128161; Conseils' : isUnder ? '&#128161; Conseils' : '&#127942; Points forts du jour';
 
   var modal = document.createElement('div');
   modal.id = 'oh-balance-modal';
@@ -3882,6 +3813,7 @@ function ohPoidsRefresh() {
   if (id === 'page-moi') ohMoiRender();
   else if (id === 'page-muscu') ohMuscuRender();
   else if (id === 'page-paradc') ohParaDCRender();
+  else if (id === 'page-today') ohTodayRender();
 }
 function ohPoidsTxt() { var v = +((OH_profile || {}).poids) || 0; return v > 0 ? ohPoidsFmt(v) + ' kg' : 'Ajouter'; }
 function ohPoidsRow() {
@@ -4059,12 +3991,6 @@ function ohMoiRender() {
     // ── Récap streak style Yazio ──
     var streakMoi = 0;
     try { streakMoi = ohSerie(); } catch(e3) {}
-    var kcalRestMoi = 0;
-    try {
-      var totMoi = ohTodayTotals();
-      var gkMoi = (p.nutGoal && p.nutGoal.kcal) ? p.nutGoal.kcal : 2000;
-      kcalRestMoi = Math.max(0, gkMoi - totMoi.kcal);
-    } catch(e4) {}
     var recapHTML = '<div style="background:#fff;border-radius:20px;padding:0;overflow:hidden;margin-bottom:0.75rem;box-shadow:0 2px 8px rgba(0,0,0,0.06)">'
       + '<div style="padding:0.9rem 1.2rem 0.5rem;font-size:0.7rem;font-weight:700;color:#9098b1;text-transform:uppercase;letter-spacing:0.06em;display:flex;justify-content:space-between;align-items:center">'
       + '<span>Récap</span>'
@@ -4073,16 +3999,6 @@ function ohMoiRender() {
       + '<div><div style="font-size:1.6rem;font-weight:900;color:#1a1d2e">' + streakMoi + ' jour' + (streakMoi > 1 ? 's' : '') + '</div>'
       + '<div style="font-size:0.78rem;color:#9098b1">Série actuelle</div></div>'
       + '<span style="font-size:3rem">🔥</span>'
-      + '</div>'
-      + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:0.5rem;padding:0 1rem 0.9rem">'
-      + '<div style="border:1.5px solid #f0f2f5;border-radius:12px;padding:0.75rem">'
-      + '<div style="font-size:1.3rem;font-weight:900;color:#1a1d2e">' + (p.pas || '—') + '</div>'
-      + '<div style="font-size:0.75rem;color:#9098b1">Nombre de pas</div>'
-      + '</div>'
-      + '<div style="border:1.5px solid #f0f2f5;border-radius:12px;padding:0.75rem">'
-      + '<div style="font-size:1.3rem;font-weight:900;color:#00c896">' + kcalRestMoi + '</div>'
-      + '<div style="font-size:0.75rem;color:#9098b1">kcal restantes</div>'
-      + '</div>'
       + '</div>'
       + '</div>';
 
@@ -4136,8 +4052,8 @@ function ohMoiRender() {
       +     '</button>'
       +     handicapBtnHTML
       +     '<button type="button" style="' + _BTN + '" onclick="ohSettingsOpen()">'
-      +       '<div style="' + _ICO + 'background:#fef3c7"><span>&#9881;&#65039;</span></div>'
-      +       '<div style="' + _LBL + '">Param&#232;tres</div>'
+      +       '<div style="' + _ICO + 'background:#fef3c7"><span>&#128274;</span></div>'
+      +       '<div style="' + _LBL + '">Mes donn&#233;es</div>'
       +       '<span style="' + _ARR + '">&#8250;</span>'
       +     '</button>'
       +     (_ohSupa ? (
@@ -4406,153 +4322,14 @@ function ohResetApp() {
   );
 }
 
-// ── Page Paramètres ──────────────────────────────
+// ── Mes données : ce qui est enregistré, et où ──
 function ohSettingsOpen() {
-  var p = OH_profile || {};
-
-  // Lire les settings depuis localStorage
-  var raw = localStorage.getItem('oh_settings') || '{}';
-  var s = {};
-  try { s = JSON.parse(raw); } catch(e) {}
-
-  var STOG = 'display:flex;width:100%;align-items:center;gap:0.75rem;background:none;border:none;'
-           + 'border-bottom:1px solid #f0f2f5;padding:0.85rem 0;cursor:pointer;text-align:left;'
-           + '-webkit-tap-highlight-color:transparent;';
-  var STOGLAST = 'display:flex;width:100%;align-items:center;gap:0.75rem;background:none;border:none;'
-               + 'padding:0.85rem 0;cursor:pointer;text-align:left;-webkit-tap-highlight-color:transparent;';
-
-  function toggleSwitch(key, active) {
-    var bg = active ? '#00c896' : '#e8ecf0';
-    var pos = active ? 'translateX(20px)' : 'translateX(2px)';
-    return '<div id="sw-' + key + '" onclick="_ohToggleSetting(\'' + key + '\')"'
-      + ' style="width:44px;height:26px;background:' + bg + ';border-radius:99px;position:relative;flex-shrink:0;transition:background 0.2s;cursor:pointer;">'
-      + '<div style="width:22px;height:22px;background:#fff;border-radius:50%;position:absolute;top:2px;transform:' + pos + ';transition:transform 0.2s;box-shadow:0 1px 4px rgba(0,0,0,0.2)"></div>'
-      + '</div>';
-  }
-
-  function settingRow(ico, bg, label, sub, key, isLast) {
-    var active = !!s[key];
-    return '<div style="' + (isLast ? STOGLAST : STOG) + '">'
-      + '<div style="' + _ICO + 'background:' + bg + '">' + ico + '</div>'
-      + '<div style="flex:1">'
-      +   '<div style="font-size:0.88rem;font-weight:600;color:#1a1d2e">' + label + '</div>'
-      +   (sub ? '<div style="font-size:0.72rem;color:#999;margin-top:0.1rem">' + sub + '</div>' : '')
-      + '</div>'
-      + toggleSwitch(key, active)
-      + '</div>';
-  }
-
-  var kcalGoal = (p.nutGoal && p.nutGoal.kcal) ? p.nutGoal.kcal : 2000;
-  var waterGoal = s.waterGoal || 2000;
-
-  var html = '<div style="padding:0 0 0.5rem">'
-
-    // ── Section Nutrition ──
-    + '<div style="font-size:0.7rem;font-weight:800;color:#999;text-transform:uppercase;letter-spacing:0.08em;padding:0.6rem 0 0.3rem">Nutrition</div>'
-    + '<div style="background:#fff;border-radius:16px;padding:0 0.9rem;box-shadow:0 2px 8px rgba(0,0,0,0.06);margin-bottom:0.8rem">'
-    + '<div style="border-bottom:1px solid #f0f2f5;padding:0.85rem 0">'
-    +   '<div style="display:flex;align-items:center;gap:0.75rem">'
-    +   '<div style="' + _ICO + 'background:#dcfce7">&#128293;</div>'
-    +   '<div style="flex:1"><div style="font-size:0.88rem;font-weight:600;color:#1a1d2e">Objectif calorique</div>'
-    +   '<div style="font-size:0.72rem;color:#999">' + kcalGoal + ' kcal/jour (calcul auto)</div>'
-    +   '</div>'
-    +   '<button type="button" onclick="ohEditObjectif()" style="font-size:0.75rem;background:#f0fdf4;color:#00c896;border:none;border-radius:8px;padding:0.35rem 0.7rem;font-weight:700;cursor:pointer">Modifier</button>'
-    +   '</div>'
-    + '</div>'
-    + '<div style="border-bottom:1px solid #f0f2f5;padding:0.85rem 0">'
-    +   '<div style="display:flex;align-items:center;gap:0.75rem">'
-    +   '<div style="' + _ICO + 'background:#dbeafe">&#128167;</div>'
-    +   '<div style="flex:1"><div style="font-size:0.88rem;font-weight:600;color:#1a1d2e">Objectif hydratation</div>'
-    +   '</div>'
-    +   '<div style="display:flex;align-items:center;gap:0.4rem">'
-    +   '<button type="button" onclick="_ohWaterGoalAdj(-250)" style="width:28px;height:28px;border-radius:50%;border:1.5px solid #e8ecf0;background:#fff;font-size:1rem;cursor:pointer;display:flex;align-items:center;justify-content:center;color:#666">&#8722;</button>'
-    +   '<span id="sw-waterGoal-lbl" style="font-size:0.88rem;font-weight:700;color:#1a1d2e;min-width:52px;text-align:center">' + waterGoal + ' ml</span>'
-    +   '<button type="button" onclick="_ohWaterGoalAdj(250)" style="width:28px;height:28px;border-radius:50%;border:1.5px solid #e8ecf0;background:#fff;font-size:1rem;cursor:pointer;display:flex;align-items:center;justify-content:center;color:#00c896">&#43;</button>'
-    +   '</div></div>'
-    + '</div>'
-    + settingRow('&#127829;', '#fef3c7', 'Afficher les macros', 'Protéines, glucides, lipides dans le journal', 'showMacros', false)
-    + settingRow('&#128200;', '#ede9fe', 'Bilan hebdomadaire', 'Résumé nutrition chaque dimanche soir', 'weeklyReport', true)
-    + '</div>'
-
-    // ── Section Activité ──
-    + '<div style="font-size:0.7rem;font-weight:800;color:#999;text-transform:uppercase;letter-spacing:0.08em;padding:0.6rem 0 0.3rem">Activit&#233;</div>'
-    + '<div style="background:#fff;border-radius:16px;padding:0 0.9rem;box-shadow:0 2px 8px rgba(0,0,0,0.06);margin-bottom:0.8rem">'
-    + settingRow('&#9878;&#65039;', '#fce7f3', 'Peser chaque matin', 'Rappel quotidien pour la pesée', 'morningWeight', false)
-    + settingRow('&#127939;', '#dcfce7', 'Compteur de pas', 'Objectif 10 000 pas / jour', 'stepCounter', false)
-    + settingRow('&#9203;', '#dbeafe', 'Jeûne intermittent', 'Tracker 16/8 ou 18/6', 'fasting', false)
-    + '</div>'
-
-    // ── Section Affichage ──
-    + '<div style="font-size:0.7rem;font-weight:800;color:#999;text-transform:uppercase;letter-spacing:0.08em;padding:0.6rem 0 0.3rem">Affichage</div>'
-    + '<div style="background:#fff;border-radius:16px;padding:0 0.9rem;box-shadow:0 2px 8px rgba(0,0,0,0.06);margin-bottom:0.8rem">'
-    + '<div style="border-bottom:1px solid #f0f2f5;padding:0.85rem 0">'
-    +   '<div style="display:flex;align-items:center;gap:0.75rem">'
-    +   '<div style="' + _ICO + 'background:#f3f4f6">&#127760;</div>'
-    +   '<div style="flex:1"><div style="font-size:0.88rem;font-weight:600;color:#1a1d2e">Unit&#233;s</div></div>'
-    +   '<div style="display:flex;gap:0.35rem">'
-    +   '<button type="button" id="unit-kg" onclick="_ohSetUnit(\'kg\')" style="padding:0.3rem 0.7rem;border-radius:8px;border:1.5px solid ' + (s.unit !== 'lb' ? '#00c896' : '#e8ecf0') + ';background:' + (s.unit !== 'lb' ? '#f0fdf4' : '#fff') + ';font-size:0.78rem;font-weight:700;cursor:pointer;color:#1a1d2e">kg/cm</button>'
-    +   '<button type="button" id="unit-lb" onclick="_ohSetUnit(\'lb\')" style="padding:0.3rem 0.7rem;border-radius:8px;border:1.5px solid ' + (s.unit === 'lb' ? '#00c896' : '#e8ecf0') + ';background:' + (s.unit === 'lb' ? '#f0fdf4' : '#fff') + ';font-size:0.78rem;font-weight:700;cursor:pointer;color:#1a1d2e">lb/in</button>'
-    +   '</div></div>'
-    + '</div>'
-    + settingRow('&#127769;', '#1a1d2e', 'Th&#232;me sombre', 'Mode nuit (bient&#244;t disponible)', 'darkMode', false)
-    + '</div>'
-
-    // ── Section Confidentialité ──
-    + '<div style="font-size:0.7rem;font-weight:800;color:#999;text-transform:uppercase;letter-spacing:0.08em;padding:0.6rem 0 0.3rem">Confidentialit&#233;</div>'
-    + '<div style="background:#fff;border-radius:16px;padding:0 0.9rem;box-shadow:0 2px 8px rgba(0,0,0,0.06);margin-bottom:1rem">'
-    + settingRow('&#128274;', '#fef2f2', 'Donn&#233;es stock&#233;es localement', 'Rien n\'est envoy&#233; sur un serveur', 'localOnly', true)
-    + '</div>'
-
-    + '<div style="font-size:0.72rem;color:#bbb;text-align:center;padding-bottom:0.5rem">OmniHealth v1.2 &mdash; Toutes donn&#233;es locales</div>'
-    + '</div>';
-
-  ohMoiModal('&#9881;&#65039; Param&#232;tres', html, null, null, true);
-}
-
-function _ohToggleSetting(key) {
-  var raw = localStorage.getItem('oh_settings') || '{}';
-  var s = {};
-  try { s = JSON.parse(raw); } catch(e) {}
-  s[key] = !s[key];
-  localStorage.setItem('oh_settings', JSON.stringify(s));
-
-  // Mettre à jour le switch visuellement
-  var sw = document.getElementById('sw-' + key);
-  if (sw) {
-    var active = s[key];
-    sw.style.background = active ? '#00c896' : '#e8ecf0';
-    var dot = sw.firstChild;
-    if (dot) dot.style.transform = active ? 'translateX(20px)' : 'translateX(2px)';
-  }
-}
-
-function _ohWaterGoalAdj(delta) {
-  var raw = localStorage.getItem('oh_settings') || '{}';
-  var s = {};
-  try { s = JSON.parse(raw); } catch(e) {}
-  var current = s.waterGoal || 2000;
-  s.waterGoal = Math.max(500, Math.min(5000, current + delta));
-  localStorage.setItem('oh_settings', JSON.stringify(s));
-  var lbl = document.getElementById('sw-waterGoal-lbl');
-  if (lbl) lbl.textContent = s.waterGoal + ' ml';
-}
-
-function _ohSetUnit(unit) {
-  var raw = localStorage.getItem('oh_settings') || '{}';
-  var s = {};
-  try { s = JSON.parse(raw); } catch(e) {}
-  s.unit = unit;
-  localStorage.setItem('oh_settings', JSON.stringify(s));
-  var kgBtn = document.getElementById('unit-kg');
-  var lbBtn = document.getElementById('unit-lb');
-  if (kgBtn) {
-    kgBtn.style.borderColor = unit === 'lb' ? '#e8ecf0' : '#00c896';
-    kgBtn.style.background  = unit === 'lb' ? '#fff' : '#f0fdf4';
-  }
-  if (lbBtn) {
-    lbBtn.style.borderColor = unit === 'lb' ? '#00c896' : '#e8ecf0';
-    lbBtn.style.background  = unit === 'lb' ? '#f0fdf4' : '#fff';
-  }
+  var bloc = function(t, d) { return '<div class="md-bloc"><b>' + t + '</b><p>' + d + '</p></div>'; };
+  ohMoiModal('Mes données', '<div class="md">'
+    + (_ohSupa ? bloc('Dans ton compte', 'Ton profil : prénom, âge, sexe, taille, poids actuel, mobilité, handicap si tu l\'as indiqué, objectif de poids et barre max. Tu le retrouves sur tes autres appareils.') : '')
+    + bloc('Sur cet appareil seulement', 'Tes repas, pesées, séances, objectif d\'entraînement, eau, sommeil et stress. Si tu effaces les données du navigateur, ils sont perdus.')
+    + bloc('Recherche de produits', 'Quand tu scannes ou cherches un produit du commerce, seul le code ou le mot cherché est envoyé à Open Food Facts.')
+    + '</div>', null, null, true);
 }
 
 // ── Modal générique ───────────────────────────────
@@ -6370,23 +6147,15 @@ function musFmtCible(a) {
 // Carte « Sport » de la page Aujourd'hui
 function ohSportTodayCard() {
   try {
-    var today = musDateKey(), d = ohSportDay(today), wk = ohSportWeek(today), lundi = wk.lundi, jours = wk.jours, nSem = wk.n, i;
-    var list = musAwards(), acquis = list.filter(function(a){ return a.ok; }), next = musNextAward(list), L = ['L','M','M','J','V','S','D'];
-    var h = '<div class="oh-today-card sp-card"><div class="oh-tc-header"><span class="oh-tc-icon">&#127947;&#65039;</span><span class="oh-tc-title">Sport</span>'
+    var today = musDateKey(), d = ohSportDay(today), wk = ohSportWeek(today), lundi = wk.lundi, jours = wk.jours, nSem = wk.n, i, L = ['L','M','M','J','V','S','D'];
+    var h = '<div class="oh-today-card sp-card"><div class="oh-tc-header"><h2 class="pr-titre" style="flex:1;margin:0">Séance du jour</h2>'
       + '<span class="oh-tc-badge" style="background:var(--green)" title="Muscu et Para DC, ' + ohSportWeekLabel(wk) + '">' + ohSeancesTxt(nSem) + ' cette semaine</span></div>';
     h += '<div class="sp-today">' + (d.seances
       ? '<strong>' + d.seances + ' séance' + (d.seances > 1 ? 's' : '') + '</strong> · ' + d.minutes + ' min · <strong>' + d.kcal + ' kcal</strong>'
       : 'Pas encore de séance aujourd\'hui') + '</div><div class="sp-week">';
     for (i = 0; i < 7; i++) { var k = musAddDays(lundi, i); h += '<div class="sp-day' + (jours[k] ? ' on' : '') + (k === today ? ' today' : '') + '">' + L[i] + '</div>'; }
     h += '</div>';
-    if (acquis.length || next) {
-      h += '<div class="sp-troph">';
-      for (i = 0; i < acquis.length; i++) h += '<span title="' + acquis[i].nom + '">' + acquis[i].ico + '</span>';
-      if (next) h += '<div class="sp-next"><div>Prochain trophée : <strong>' + next.nom + '</strong> · ' + musFmtCible(next) + '</div>'
-        + '<div class="sp-bar"><i style="width:' + Math.round(next.val / next.cible * 100) + '%"></i></div></div>';
-      h += '</div>';
-    }
-    if (!d.seances) h += '<button type="button" class="sp-btn" onclick="ohSwitchPage(\'muscu\')">Démarrer une séance</button>';
+    if (!d.seances && !musLoadCurrent()) h += '<button type="button" class="sp-btn" onclick="ohSwitchPage(\'entrainement\')">Aller à l\'entraînement</button>';
     return h + '</div>';
   } catch(e) { return ''; }
 }
@@ -8063,6 +7832,14 @@ function ohSeancesAfficherHistorique() {
 .sp-award.ok .sp-award-nom { color: #06694f; }
 .sp-award.ok .sp-award-val { color: #06694f; }
 .mus-flash-award { margin-top: 6px; font-weight: 800; }
+/* Aujourd'hui (B-05) */
+.auj-tete { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.auj-serie { font-size: 0.9rem; font-weight: 700; color: var(--text2); white-space: nowrap; }
+.auj-lien { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 48px; padding: 0; border: 0; background: none; text-align: left; cursor: pointer; font-family: var(--font); }
+.auj-lien i { font-style: normal; font-size: 1.6rem; color: var(--text2); }
+.auj-barre { height: 10px; border-radius: 99px; background: var(--border); overflow: hidden; margin-top: 6px; } .auj-barre i { display: block; height: 100%; border-radius: 99px; background: var(--green); }
+.pr-card .nut-add { margin: 12px 0 0; }
+.md { padding: 0.4rem 0 0.8rem; } .md-bloc { background: #fff; border-radius: 14px; padding: 12px 14px; margin-bottom: 10px; } .md-bloc b { font-size: 1rem; color: #1a1d2e; } .md-bloc p { font-size: 0.92rem; line-height: 1.45; color: #4a5068; margin-top: 4px; }
 /* Nutrition : repas et historique (B-04) */
 .nut-add { margin: 0 0 12px; min-height: 52px; font-size: 1rem; }
 .nut-seg { margin: 6px 0 12px; }
