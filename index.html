@@ -136,7 +136,7 @@ img { max-width: 100%; display: block; }
 .nav-item.active { color: var(--green); }
 .oh-seg { display:flex; gap:4px; margin:0.75rem 1rem 0; padding:4px; background:var(--border, #e8ecf0); border-radius:12px; }
 .oh-seg-btn { flex:1; min-height:44px; border:none; border-radius:9px; background:transparent; color:#4b5468; font-size:15px; font-weight:700; cursor:pointer; }
-.oh-seg-btn.active { background:var(--white, #fff); color:#1a1d2e; box-shadow:0 1px 4px rgba(0,0,0,0.12); }
+.oh-seg-btn.active { background:var(--white, #fff); color:var(--text); box-shadow:0 1px 4px rgba(0,0,0,0.12); }
 .nav-item.active .nav-icon { transform: scale(1.15); }
 .nav-item.active::before {
   content: '';
@@ -896,8 +896,9 @@ select.input-field {
 .water-glass-btn.empty { opacity: 0.25; }
 
 /* ══════════════════════════════
-   PAGE PROGRÈS
+   POIDS ET RECORDS
 ══════════════════════════════ */
+.pr-troph { padding-top: 0; padding-bottom: 0; } .pr-troph summary { border-top: 0 !important; min-height: 52px !important; font-size: 1.05rem !important; font-weight: 800 !important; } .pr-troph[open] { padding-bottom: 14px; }
 .pr-titre { font-size: 1.05rem; font-weight: 800; color: var(--text); margin-bottom: 6px; }
 .pr-val { font-size: 2.4rem; font-weight: 800; color: var(--text); line-height: 1.1; font-variant-numeric: tabular-nums; }
 .pr-val span { font-size: 1.05rem; font-weight: 700; color: var(--text2); }
@@ -915,67 +916,6 @@ select.input-field {
 .pr-rec div span { font-size: 0.82rem; color: var(--text2); }
 .pr-rec strong { font-size: 1.1rem; color: var(--text); white-space: nowrap; } .pr-rec strong span { font-size: 0.85rem; font-weight: 600; color: var(--text2); }
 .pr-plus summary { min-height: 44px; display: flex; align-items: center; font-weight: 700; font-size: 0.92rem; color: var(--text); cursor: pointer; border-top: 1px solid var(--border); }
-
-/* ══════════════════════════════
-   PAGE DÉFIS
-══════════════════════════════ */
-.defi-card {
-  background: linear-gradient(135deg, var(--purple-light), var(--white));
-  border: 1.5px solid color-mix(in srgb, var(--purple) 20%, var(--border));
-  border-radius: var(--radius-lg);
-  padding: 1.2rem;
-  margin-bottom: 0.75rem;
-}
-.defi-week-label {
-  font-size: 0.68rem; font-weight: 700; color: var(--purple);
-  text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 0.5rem;
-}
-.defi-title {
-  font-size: 1.1rem; font-weight: 800; color: var(--text);
-  letter-spacing: -0.02em; margin-bottom: 0.4rem;
-}
-.defi-desc { font-size: 0.82rem; color: var(--text2); line-height: 1.6; margin-bottom: 1rem; }
-.defi-step-item {
-  display: flex; align-items: center; gap: 0.8rem;
-  padding: 0.6rem 0.7rem;
-  background: var(--white); border-radius: var(--radius-sm);
-  margin-bottom: 0.4rem; cursor: pointer;
-  border: 1.5px solid var(--border); transition: all 0.18s;
-}
-.defi-step-item.checked { background: var(--green-light); border-color: var(--green); }
-.defi-step-check {
-  width: 22px; height: 22px; border-radius: 50%;
-  border: 2px solid var(--border); flex-shrink: 0;
-  display: flex; align-items: center; justify-content: center;
-  font-size: 0.7rem; color: white;
-  transition: all 0.18s;
-}
-.defi-step-item.checked .defi-step-check { background: var(--green); border-color: var(--green); }
-.defi-step-text { font-size: 0.82rem; color: var(--text2); font-weight: 500; }
-.defi-step-item.checked .defi-step-text { color: var(--text); font-weight: 600; }
-
-/* Streak */
-.streak-display {
-  display: flex; align-items: center; gap: 1rem;
-  padding: 1rem 1.1rem;
-  background: linear-gradient(135deg, #fff7ed, var(--white));
-  border: 1.5px solid #fde68a;
-  border-radius: var(--radius-lg);
-  margin-bottom: 0.75rem;
-}
-.streak-fire { font-size: 2.2rem; }
-.streak-num {
-  font-size: 2.5rem; font-weight: 800; color: var(--orange);
-  letter-spacing: -0.04em; line-height: 1;
-}
-.streak-label { font-size: 0.72rem; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; }
-.streak-week { display: flex; gap: 0.3rem; margin-left: auto; }
-.streak-dot {
-  width: 10px; height: 10px; border-radius: 50%;
-  background: var(--bg2);
-}
-.streak-dot.done { background: var(--orange); }
-.streak-dot.today { background: var(--green); box-shadow: 0 0 0 2px var(--green-light); }
 
 /* XP Bar */
 .xp-section { margin-bottom: 0.75rem; }
@@ -1603,10 +1543,6 @@ function ohInitWithSupabase() {
     <span class="nav-icon" aria-hidden="true">💪</span>
     <span>Entraînement</span>
   </button>
-  <button class="nav-item" data-tab="progres" onclick="ohSwitchPage('progres')" role="tab" aria-selected="false" type="button">
-    <span class="nav-icon" aria-hidden="true">📈</span>
-    <span>Progrès</span>
-  </button>
   <button class="nav-item" data-tab="moi" onclick="ohSwitchPage('moi')" role="tab" aria-selected="false" type="button">
     <span class="nav-icon" aria-hidden="true">👤</span>
     <span>Moi</span>
@@ -1632,19 +1568,6 @@ function ohInitWithSupabase() {
     <div class="page-header-sub">Repas, calories et hydratation du jour</div>
   </div>
   <div class="page-container" style="padding-top:1rem" id="nutrition-content"></div>
-</div>
-
-<!-- ── PAGE PROGRÈS (B-03) ── -->
-<div class="page" id="page-progres" role="tabpanel">
-  <div class="page-header">
-    <div class="page-header-title">Progrès</div>
-    <div class="page-header-sub">Ton poids, tes records et tes défis</div>
-  </div>
-  <div class="page-container" style="padding-top:1rem">
-    <div id="progres-poids"></div>
-    <div id="progres-records"></div>
-    <div id="defis-content"></div>
-  </div>
 </div>
 
 <!-- ── PAGE MOI ── -->
@@ -3538,11 +3461,11 @@ function ohTodayRender(mode) {
       + '<span style="font-size:2rem">' + badgeEmoji + '</span>'
       + '<div style="flex:1">'
       + '<div style="font-size:0.95rem;font-weight:800;color:#1a1d2e">Série actuelle</div>'
-      + '<div style="font-size:0.75rem;color:#9098b1">Continue chaque jour pour progresser</div>'
+      + '<div style="font-size:0.75rem;color:#9098b1">Une séance ou un repas saisi par jour</div>'
       + '</div>'
       + '<div style="background:#fff3e0;border-radius:99px;padding:0.3rem 0.8rem;text-align:center">'
       + '<div style="font-size:1.2rem;font-weight:900;color:#f59e0b">' + streak + '</div>'
-      + '<div style="font-size:0.6rem;color:#f59e0b;font-weight:700">JOURS</div>'
+      + '<div style="font-size:0.6rem;color:#f59e0b;font-weight:700">' + (streak > 1 ? 'JOURS' : 'JOUR') + '</div>'
       + '</div></div>'
       + '<div style="display:flex;gap:0.4rem;margin:0.7rem 0 0.3rem">' + streakDots + '</div>'
       + '<div style="font-size:0.78rem;color:var(--muted)">' + (streak === 0 ? 'Lance ta première série aujourd\'hui !' : 'Bravo ' + (OH_profile && OH_profile.prenom ? OH_profile.prenom : '') + ' ! Continue sur ta lancée 💪') + '</div>'
@@ -3953,8 +3876,18 @@ function ohShowDailyBalance() {
 }
 
 
-// ── MODULE PROGRÈS (B-03) ──
-function ohProgresRender() { ohPoidsRender(); ohRecordsRender(); ohDefisRender(); }
+// ── MODULE POIDS, RECORDS ET SÉRIE (B-03, B-10) ──
+// Après une pesée : on redessine la page ouverte, quelle qu'elle soit
+function ohPoidsRefresh() {
+  var pg = document.querySelector('.page.active'), id = pg ? pg.id : '';
+  if (id === 'page-moi') ohMoiRender();
+  else if (id === 'page-muscu') ohMuscuRender();
+  else if (id === 'page-paradc') ohParaDCRender();
+}
+function ohPoidsTxt() { var v = +((OH_profile || {}).poids) || 0; return v > 0 ? ohPoidsFmt(v) + ' kg' : 'Ajouter'; }
+function ohPoidsRow() {
+  return '<button type="button" class="mus-row mus-nav" onclick="ohPoidsAjout()"><span class="mus-nav-lbl">Mon poids</span><span class="mus-nav-val">' + ohPoidsTxt() + '</span><span class="mus-chev" aria-hidden="true">›</span></button>';
+}
 
 // Pesées : [{ d:'AAAA-MM-JJ', v:kg }], triées. Le poids actuel reste celui du profil.
 function ohPoidsLog() {
@@ -4001,7 +3934,7 @@ function ohPoidsAjout() {
         up.nutGoal = ohRecalcNutGoal(up);
         ohProfileSave(up);
       }
-      ohPoidsRender();
+      ohPoidsRefresh();
       ohToast('Pesée enregistrée ✓');
     }, 'Enregistrer');
   var i = document.getElementById('pp-poids'); if (i) { i.setAttribute('inputmode', 'decimal'); i.focus(); }
@@ -4021,8 +3954,8 @@ function ohPoidsCourbe(a, cible) {
   return h + '</svg>' + (cible > 0 ? '<div class="pr-leg"><i></i>Ton objectif : ' + ohPoidsFmt(cible) + ' kg</div>' : '');
 }
 function ohPoidsRender() {
-  var c = document.getElementById('progres-poids'); if (!c) return;
-  var p = OH_profile || {}, a = ohPoidsLog(), v = +p.poids || 0, der = a[a.length - 1], h = '<div class="mus-card pr-card"><h2 class="pr-titre">Poids</h2>';
+  var c = document.getElementById('moi-poids'); if (!c) return;
+  var p = OH_profile || {}, a = ohPoidsLog(), v = +p.poids || 0, der = a[a.length - 1], h = '<div class="mus-card pr-card"><h2 class="pr-titre">Mon poids</h2>';
   if (v > 0) h += '<div class="pr-val">' + ohPoidsFmt(v) + ' <span>kg</span></div>';
   if (a.length > 1) {
     // Tendance : par rapport à la pesée la plus proche d'il y a 30 jours, sinon la première
@@ -4031,7 +3964,7 @@ function ohPoidsRender() {
     var e = Math.round((der.v - ref.v) * 10) / 10;
     h += '<p class="pr-txt">' + (Math.abs(e) < 0.3 ? 'Stable depuis le ' : (e < 0 ? '−' : '+') + ohPoidsFmt(Math.abs(e)) + ' kg depuis le ') + ohJourCourt(ref.d) + '</p>'
       + ohPoidsCourbe(a, +p.poidsObjectif || 0);
-  } else h += '<p class="pr-txt">' + (a.length ? 'Ajoute une autre pesée pour voir ta courbe.' : 'Ajoute une pesée pour commencer ta courbe.') + '</p>';
+  } else h += '<p class="pr-txt">' + (a.length ? 'Ajoute une autre pesée pour voir ta courbe.' : 'Ajoute une pesée pour commencer ta courbe.') + (+p.poidsObjectif > 0 ? ' Objectif : ' + ohPoidsFmt(+p.poidsObjectif) + ' kg.' : '') + '</p>';
   c.innerHTML = h + '<button type="button" class="sp-btn" onclick="ohPoidsAjout()">Ajouter une pesée</button></div>';
 }
 
@@ -4051,181 +3984,34 @@ function ohRecords() {
   if (best) out.push(best);
   return out.concat(mus);
 }
-function ohRecordsRender() {
-  var c = document.getElementById('progres-records'); if (!c) return;
-  var r = ohRecords(), ligne = function(x) {
-    return '<div class="pr-rec"><div><b>' + musEsc(x.nom) + '</b><span>' + (/^\d{4}-\d{2}-\d{2}$/.test(x.date || '') ? ohJourCourt(x.date) : '') + '</span></div><strong>' + musFmt(x.kg) + ' kg<span> × ' + musFmt(x.reps) + '</span></strong></div>';
-  };
-  c.innerHTML = '<div class="mus-card pr-card"><h2 class="pr-titre">Records de force</h2>' + (r.length
-    ? r.slice(0, 3).map(ligne).join('') + (r.length > 3 ? '<details class="pr-plus"><summary>Voir les ' + r.length + ' records</summary>' + r.slice(3).map(ligne).join('') + '</details>' : '')
-    : '<p class="pr-txt">Tes meilleures charges s\'afficheront ici après ta première séance.</p><button type="button" class="sp-btn" onclick="ohSwitchPage(\'entrainement\')">Aller à l\'entraînement</button>') + '</div>';
-}
-
-
-// ── MODULE DÉFIS ──
-// ═══════════════════════════════════════════════
-// OMNIHEALTH — Module Défis
-// ═══════════════════════════════════════════════
-var OH_DEFIS = [
-  { title:'Hydratation 8 verres', desc:'Bois 8 verres d\'eau par jour pendant 5 jours.', xp:40,
-    steps:['Verre 1 au réveil','2L avant midi','Pas de soda','8 verres aujourd\'hui','5 jours consécutifs'] },
-  { title:'Marche quotidienne', desc:'Marche ou roule 20 minutes chaque jour cette semaine.', xp:50,
-    steps:['20 min lundi','20 min mardi','20 min mercredi','20 min jeudi','20 min vendredi'] },
-];
-
-function ohDefisRender() {
-  var c = document.getElementById('defis-content');
-  if (!c) return;
-
+function ohRecordsCard() {
   try {
-    var now  = new Date();
-    // Lundi de la semaine courante
-    var d = new Date(now);
-    var day = d.getDay() || 7;
-    d.setDate(d.getDate() - day + 1);
-    var wk = d.toISOString().split('T')[0];
+    var r = ohRecords(), ligne = function(x) {
+      return '<div class="pr-rec"><div><b>' + musEsc(x.nom) + '</b><span>' + (/^\d{4}-\d{2}-\d{2}$/.test(x.date || '') ? ohJourCourt(x.date) : '') + '</span></div><strong>' + musFmt(x.kg) + ' kg<span> × ' + musFmt(x.reps) + '</span></strong></div>';
+    };
+    return '<div class="mus-card pr-card"><h2 class="pr-titre">Records de force</h2>' + (r.length
+      ? r.slice(0, 3).map(ligne).join('') + (r.length > 3 ? '<details class="pr-plus"><summary>Voir les ' + r.length + ' records</summary>' + r.slice(3).map(ligne).join('') + '</details>' : '')
+      : '<p class="pr-txt">Tes meilleures charges s\'afficheront ici après ta première séance.</p>') + '</div>';
+  } catch(e) { return ''; }
+}
 
-    var wkDate = new Date(wk);
-    var wNum = Math.floor((wkDate - new Date(wkDate.getFullYear(), 0, 1)) / 604800000);
-    var defi = OH_DEFIS[wNum % OH_DEFIS.length];
-
-    var raw = localStorage.getItem('oh_defi') || '{}';
-    var data = {};
-    try { data = JSON.parse(raw); } catch(e) { data = {}; }
-    if (!data[wk]) data[wk] = { checked:[] };
-    var checked = data[wk].checked || [];
-    var pct = Math.round(checked.length / defi.steps.length * 100);
-
-    var rawStreak = localStorage.getItem('oh_streak') || '{"current":0,"record":0}';
-    var streak = {};
-    try { streak = JSON.parse(rawStreak); } catch(e) { streak = {current:0, record:0}; }
-    streak.current = ohSerie();
-
-    var daysLeft = 7 - (now.getDay() || 7) + 1;
-    var restant = daysLeft + ' jour' + (daysLeft > 1 ? 's' : '') + ' restant' + (daysLeft > 1 ? 's' : '');
-
-    // Streak dots
-    var dotsHTML = '';
-    for (var di = 0; di < 7; di++) {
-      var cls = 'streak-dot';
-      if (di < streak.current) cls += ' done';
-      if (di === streak.current) cls += ' today';
-      dotsHTML += '<div class="' + cls + '"></div>';
-    }
-
-    // Steps
-    var stepsHTML = '';
-    for (var si = 0; si < defi.steps.length; si++) {
-      var isChecked = checked.indexOf(si) !== -1;
-      stepsHTML += '<div class="defi-step-item ' + (isChecked ? 'checked' : '') + '"'
-                 + ' onclick="ohToggleDefi(\'' + wk + '\',' + si + ')">'
-                 + '<div class="defi-step-check">' + (isChecked ? '&#10003;' : '') + '</div>'
-                 + '<div class="defi-step-text">' + defi.steps[si] + '</div>'
-                 + '</div>';
-    }
-
-    c.innerHTML = ''
-      + '<div class="streak-display animate-in">'
-      +   '<div class="streak-fire">&#128293;</div>'
-      +   '<div>'
-      +     '<div class="streak-num">' + streak.current + '</div>'
-      +     '<div class="streak-label">' + (streak.current > 1 ? 'jours' : 'jour') + ' de suite</div>'
-      +   '</div>'
-      +   '<div class="streak-week">' + dotsHTML + '</div>'
-      + '</div>'
-
-      + '<div class="defi-card animate-in">'
-      +   '<div class="defi-week-label">&#127919; D&#233;fi de la semaine &middot; ' + restant + '</div>'
-      +   '<div class="defi-title">' + defi.title + '</div>'
-      +   '<div class="defi-desc">' + defi.desc + '</div>'
-      +   '<div class="progress-track" style="margin-bottom:0.4rem">'
-      +     '<div class="progress-fill" style="width:' + pct + '%;background:var(--purple)"></div>'
-      +   '</div>'
-      +   '<div style="font-size:0.68rem;color:var(--muted);margin-bottom:0.8rem">'
-      +     checked.length + '/' + defi.steps.length + ' &#233;tapes &middot; +' + defi.xp + ' XP'
-      +   '</div>'
-      +   stepsHTML
-      + '</div>'
-      + ((typeof ohSportTrophiesCard === 'function') ? ohSportTrophiesCard() : '');
-
-  } catch(err) {
-    c.innerHTML = '<div style="text-align:center;padding:2rem;color:#666">Erreur: ' + (err.message || err) + '</div>';
+// Série : jours avec une séance ou un repas saisi. Un jour manqué ne casse pas la série.
+function ohJoursActifs() {
+  var j = {}, ev = musSportEvents(), i, k, m;
+  for (i = 0; i < ev.length; i++) j[ev[i].date] = 1;
+  for (i = 0; i < localStorage.length; i++) {
+    k = localStorage.key(i); m = /^oh_today_(\d{4}-\d{2}-\d{2})$/.exec(k || ''); if (!m) continue;
+    try { var l = JSON.parse(localStorage.getItem(k)); if (l) for (var r in l) if (Array.isArray(l[r]) && l[r].length) { j[m[1]] = 1; break; } } catch(e) {}
   }
+  return j;
 }
-
-function ohToggleDefi(wk, idx) {
-  var raw = localStorage.getItem('oh_defi') || '{}';
-  var data = {};
-  try { data = JSON.parse(raw); } catch(e) { data = {}; }
-  if (!data[wk]) data[wk] = { checked:[] };
-  var pos = data[wk].checked.indexOf(idx);
-  if (pos === -1) data[wk].checked.push(idx);
-  else data[wk].checked.splice(pos, 1);
-  localStorage.setItem('oh_defi', JSON.stringify(data));
-  // Mise à jour du streak avec tolérance 1 jour manqué
-  ohUpdateStreakForgiving();
-  ohDefisRender();
-}
-
-// Série affichée partout : 0 si plus de 2 jours sans activité (même tolérance que la mise à jour)
 function ohSerie() {
   try {
-    var x = JSON.parse(localStorage.getItem('oh_streak') || '{}') || {};
-    if (!(x.current > 0)) return 0;
-    if (x.lastActive && Math.round((new Date(ohTodayKey()) - new Date(x.lastActive)) / 86400000) > 2) return 0;
-    return x.current;
+    var j = ohJoursActifs(), d = musDateKey(), n = 0, vide = 0;
+    if (!j[d]) d = musAddDays(d, -1); // la journée en cours n'est pas encore un jour manqué
+    while (vide < 2) { if (j[d]) { n++; vide = 0; } else vide++; d = musAddDays(d, -1); }
+    return n;
   } catch(e) { return 0; }
-}
-// Streak qui pardonne — 1 jour manqué par semaine ne brise pas la série
-function ohUpdateStreakForgiving() {
-  try {
-    var rawStreak = localStorage.getItem('oh_streak') || '{"current":0,"record":0,"lastActive":""}';
-    var streak = {};
-    try { streak = JSON.parse(rawStreak); } catch(e) { streak = {current:0, record:0, lastActive:''}; }
-
-    var today = new Date();
-    var todayStr = today.toISOString().split('T')[0];
-
-    // Récupérer la date de la dernière activité
-    var lastActive = streak.lastActive || '';
-
-    if (!lastActive) {
-      // Première fois
-      streak.current = 1;
-      streak.lastActive = todayStr;
-    } else if (lastActive === todayStr) {
-      // Déjà compté aujourd'hui, rien à faire
-      return;
-    } else {
-      // Calculer l'écart en jours
-      var last = new Date(lastActive);
-      var diffMs = today - last;
-      var diffDays = Math.round(diffMs / 86400000);
-
-      if (diffDays === 1) {
-        // Jour consécutif
-        streak.current = (streak.current || 0) + 1;
-      } else if (diffDays === 2) {
-        // 1 jour manqué — streak qui pardonne : on continue sans pénalité
-        streak.current = (streak.current || 0) + 1;
-        streak.forgiven = (streak.forgiven || 0) + 1;
-        ohToast('💪 Hier manqué — pas de souci, ta série continue !');
-      } else {
-        // 2+ jours manqués — streak réinitialisé
-        streak.current = 1;
-        streak.forgiven = 0;
-        if (diffDays > 2) ohToast('🔄 Nouvelle série ! Accroche-toi cette fois 💪');
-      }
-      streak.lastActive = todayStr;
-    }
-
-    // Mettre à jour le record
-    if ((streak.current || 0) > (streak.record || 0)) {
-      streak.record = streak.current;
-    }
-
-    localStorage.setItem('oh_streak', JSON.stringify(streak));
-  } catch(e2) {}
 }
 
 
@@ -4271,47 +4057,6 @@ function ohMoiRender() {
       else imcColor = '#ef4444';
     }
 
-    // ── Poids actuel (dernier log ou profil) ──
-    var poidsActuelMoi = parseFloat(p.poids) || null;
-    var plMoi = ohPoidsLog();
-    var poidsDepart = plMoi.length ? plMoi[0].v : poidsActuelMoi;
-    var poidsCible  = parseFloat(p.poidsCible || p.poidsObjectif) || null;
-    var delta = (poidsActuelMoi && poidsDepart) ? (poidsActuelMoi - poidsDepart).toFixed(1) : null;
-    var deltaLabel = delta ? (delta > 0 ? '+' + delta + ' kg' : delta + ' kg') : '0,0 kg';
-    var deltaColor = (delta && delta < 0 && p.objectif === 'perte') ? '#00c896'
-                   : (delta && delta > 0 && p.objectif === 'prise') ? '#00c896' : '#9098b1';
-
-    // Barre progression poids
-    var poidsProgressHTML = '';
-    if (poidsActuelMoi && poidsCible && poidsDepart) {
-      var totalGap = Math.abs(poidsCible - poidsDepart);
-      var done = totalGap > 0 ? Math.min(Math.abs(poidsActuelMoi - poidsDepart) / totalGap, 1) : 0;
-      var pct = Math.round(done * 100);
-      poidsProgressHTML = '<div style="background:#fff;border-radius:20px;padding:1.1rem 1.2rem;margin-bottom:0.75rem;box-shadow:0 2px 8px rgba(0,0,0,0.06)">'
-        + '<div style="font-size:0.7rem;font-weight:700;color:#9098b1;text-transform:uppercase;letter-spacing:0.06em;margin-bottom:0.5rem">Mes progrès</div>'
-        + '<div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:0.6rem">'
-        + '<div><div style="font-size:0.75rem;color:#9098b1">Mon poids</div><div style="font-size:2rem;font-weight:900;color:#1a1d2e">' + poidsActuelMoi.toFixed(1) + ' <span style="font-size:1rem;font-weight:600">kg</span></div></div>'
-        + '<div style="text-align:right"><div style="font-size:0.75rem;color:#9098b1">Objectif</div><div style="font-size:1.1rem;font-weight:800;color:#00c896">' + poidsCible + ' kg</div></div>'
-        + '</div>'
-        + '<div style="height:8px;background:#e8ecf0;border-radius:99px;position:relative;margin-bottom:0.5rem">'
-        + '<div style="height:8px;background:linear-gradient(90deg,#00c896,#3b82f6);border-radius:99px;width:' + pct + '%"></div>'
-        + '<div style="position:absolute;right:0;top:-4px;width:16px;height:16px;border-radius:50%;background:#00c896;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,0.15)"></div>'
-        + '</div>'
-        + '<div style="display:flex;justify-content:space-between;font-size:0.72rem;color:#9098b1">'
-        + '<span>' + (poidsDepart ? poidsDepart + ' kg' : '—') + '</span>'
-        + '<span style="color:' + deltaColor + ';font-weight:700">' + deltaLabel + '</span>'
-        + '<span>' + poidsCible + ' kg</span>'
-        + '</div>'
-        + '</div>';
-    } else {
-      // Version simple si pas de cible
-      poidsProgressHTML = '<div style="background:#fff;border-radius:20px;padding:1.1rem 1.2rem;margin-bottom:0.75rem;box-shadow:0 2px 8px rgba(0,0,0,0.06)">'
-        + '<div style="font-size:0.7rem;font-weight:700;color:#9098b1;text-transform:uppercase;letter-spacing:0.06em;margin-bottom:0.4rem">Mon poids</div>'
-        + '<div style="font-size:2rem;font-weight:900;color:#1a1d2e">' + (poidsActuelMoi ? poidsActuelMoi + ' kg' : '— kg') + '</div>'
-        + '<button onclick="ohEditProfile()" type="button" style="font-size:0.75rem;color:#00c896;font-weight:700;background:none;border:none;cursor:pointer;padding:0.3rem 0;margin-top:0.3rem">Définir un objectif poids →</button>'
-        + '</div>';
-    }
-
     // ── Récap streak style Yazio ──
     var streakMoi = 0;
     try { streakMoi = ohSerie(); } catch(e3) {}
@@ -4324,7 +4069,6 @@ function ohMoiRender() {
     var recapHTML = '<div style="background:#fff;border-radius:20px;padding:0;overflow:hidden;margin-bottom:0.75rem;box-shadow:0 2px 8px rgba(0,0,0,0.06)">'
       + '<div style="padding:0.9rem 1.2rem 0.5rem;font-size:0.7rem;font-weight:700;color:#9098b1;text-transform:uppercase;letter-spacing:0.06em;display:flex;justify-content:space-between;align-items:center">'
       + '<span>Récap</span>'
-      + '<button onclick="ohSwitchPage(\'progres\')" type="button" style="font-size:0.78rem;color:#00c896;font-weight:700;background:none;border:none;cursor:pointer">Analyse →</button>'
       + '</div>'
       + '<div style="border:1.5px solid #f0f2f5;border-radius:12px;margin:0 1rem;padding:0.85rem;margin-bottom:0.7rem;display:flex;justify-content:space-between;align-items:center">'
       + '<div><div style="font-size:1.6rem;font-weight:900;color:#1a1d2e">' + streakMoi + ' jour' + (streakMoi > 1 ? 's' : '') + '</div>'
@@ -4362,7 +4106,7 @@ function ohMoiRender() {
       +       '<div style="font-size:0.62rem;color:rgba(255,255,255,0.55);text-transform:uppercase;letter-spacing:0.06em;margin-top:0.1rem">IMC</div>'
       +     '</div>'
       +     '<div style="background:rgba(255,255,255,0.1);border-radius:14px;padding:0.8rem;text-align:center">'
-      +       '<div style="font-size:1.3rem;font-weight:800;color:#fff">' + (poidsActuelMoi || '—') + '</div>'
+      +       '<div style="font-size:1.3rem;font-weight:800;color:#fff">' + (+p.poids > 0 ? ohPoidsFmt(+p.poids) : '—') + '</div>'
       +       '<div style="font-size:0.62rem;color:rgba(255,255,255,0.55);text-transform:uppercase;letter-spacing:0.06em;margin-top:0.1rem">kg</div>'
       +     '</div>'
       +     '<div style="background:rgba(255,255,255,0.1);border-radius:14px;padding:0.8rem;text-align:center">'
@@ -4372,7 +4116,7 @@ function ohMoiRender() {
       +   '</div>'
       + '</div>'
       + '<div style="padding:0 1rem 6rem">'
-      +   poidsProgressHTML
+      +   '<div id="moi-poids"></div>'
       +   recapHTML
       +   '<div style="background:#fff;border-radius:20px;padding:0 1rem;box-shadow:0 2px 8px rgba(0,0,0,0.06);margin-bottom:0.75rem">'
       +     '<div style="padding:0.9rem 0 0.3rem;font-size:0.7rem;font-weight:700;color:#9098b1;text-transform:uppercase;letter-spacing:0.06em">Mes objectifs</div>'
@@ -4412,6 +4156,7 @@ function ohMoiRender() {
       +   '</div>'
       + '</div>';
 
+    ohPoidsRender();
   } catch(err) {
     c.innerHTML = '<div style="text-align:center;padding:2rem;color:#666">Erreur: ' + (err.message || err) + '</div>';
   }
@@ -4903,12 +4648,13 @@ function ohAddFoodItem()      {}
 
 // ── NAVIGATION & INIT ──
 // ── NAVIGATION PRINCIPALE ──
-// B-01 : 5 onglets. Entraînement = Musculation ou Para DC, dernier choix retenu (clé oh_tab_entrainement).
-// B-03 : Progrès est une page unique ; « suivi » et « defis » y renvoient.
-var OH_TAB_OF = { today:'today', nutrition:'nutrition', muscu:'entrainement', paradc:'entrainement', progres:'progres', moi:'moi', seances:'entrainement' };
+// B-10 : 4 onglets. Entraînement = Musculation ou Para DC, dernier choix retenu (clé oh_tab_entrainement).
+// Anciennes adresses : le poids est dans Moi, les records et trophées dans Entraînement.
+var OH_TAB_OF = { today:'today', nutrition:'nutrition', muscu:'entrainement', paradc:'entrainement', moi:'moi', seances:'entrainement' };
 var OH_TAB_DEF = { entrainement:'muscu' };
 function ohSwitchPage(id) {
-  if (id === 'suivi' || id === 'defis') id = 'progres';
+  if (id === 'suivi' || id === 'progres') id = 'moi';
+  if (id === 'defis') id = 'entrainement';
   if (OH_TAB_DEF[id]) {
     var mem = ''; try { mem = localStorage.getItem('oh_tab_' + id) || ''; } catch(e) {}
     id = (OH_TAB_OF[mem] === id) ? mem : OH_TAB_DEF[id];
@@ -4933,7 +4679,7 @@ function ohSwitchPage(id) {
     segs[k].setAttribute('aria-pressed', son ? 'true' : 'false');
   }
   window.scrollTo(0, 0);
-  var renders = { today: ohTodayRender, nutrition: ohNutritionRender, progres: ohProgresRender, moi: ohMoiRender, paradc: ohParaDCRender, muscu: ohMuscuRender, seances: ohSeancesRender };
+  var renders = { today: ohTodayRender, nutrition: ohNutritionRender, moi: ohMoiRender, paradc: ohParaDCRender, muscu: ohMuscuRender, seances: ohSeancesRender };
   if (renders[id]) setTimeout(renders[id], 30);
 }
 function ohNutritionRender() { ohTodayRender('nutrition'); }
@@ -5316,7 +5062,7 @@ function pdcPanelSuivi() {
   h+='<button class="pdc-action-btn" id="pdc-btn-fail" style="background:var(--red)" type="button">✗ Ratée</button>';
   h+='<button class="pdc-action-btn" style="background:var(--muted)" id="pdc-btn-rest" type="button">💤 Repos</button>';
   h+='</div>';
-  return h;
+  return h+'<div class="mus-card mus-list" style="margin-top:16px">'+ohPoidsRow()+'</div>'+ohRecordsCard();
 }
 
 // ─── Panel Historique ───
@@ -6153,6 +5899,7 @@ function musViewHome() {
   h += '<button type="button" class="mus-btn mus-btn-main mus-btn-big" data-a="start">Démarrer une séance</button>';
   if (ss.length) h += '<button type="button" class="mus-btn mus-btn-sec" data-a="redo" data-v="' + musEsc(ss[0].id) + '">Refaire la dernière séance</button>';
   h += '<div class="mus-card mus-list" style="margin-top:14px">'
+    + ohPoidsRow()
     + '<button type="button" class="mus-row mus-nav" onclick="ohEditObjectif()"><span class="mus-nav-lbl">Objectif de poids</span><span class="mus-nav-val">' + musEsc(ohObjPoidsTxt(null, true)) + '</span><span class="mus-chev" aria-hidden="true">›</span></button>'
     + musNavRow('obj', 'Objectif d\'entraînement', o ? o.nom : 'À choisir')
     + musNavRow('compet', 'Compétition', isFinite(days) ? (days < 0 ? 'Passée' : days === 0 ? 'Aujourd\'hui' : 'J-' + days) : 'Ajouter')
@@ -6161,7 +5908,7 @@ function musViewHome() {
     + '<div><div class="mus-stat-val">' + w.n + '</div><div class="mus-stat-lbl">séance' + (w.n > 1 ? 's' : '') + '</div></div>'
     + '<div><div class="mus-stat-val">' + musFmt(w.volume) + '</div><div class="mus-stat-lbl">kg soulevés</div></div>'
     + '<div><div class="mus-stat-val">' + musFmt(w.kcal) + '</div><div class="mus-stat-lbl">kcal dépensées</div></div></div></div>';
-  return h;
+  return h + ohRecordsCard() + ohSportTrophiesCard();
 }
 function musSessionRow(s) {
   var st = musSessionStats(s), noms = s.exos.slice(0, 3).map(function(e){ return musEsc(e.nom); }).join(', ') + (s.exos.length > 3 ? '…' : '');
@@ -6498,7 +6245,7 @@ function musAction(a, el) {
 
 
 // ══════════════════════════════════════════════════════════════
-// SPORT : calories dépensées, trophées, cartes Aujourd'hui et Défis
+// SPORT : calories dépensées, trophées, cartes Aujourd'hui et Musculation
 // ══════════════════════════════════════════════════════════════
 // MET du Compendium des activités physiques 2024 : 3,5 (musculation, exercices multiples) ; 5,0 (circuit, effort modéré)
 var MUS_MET = { defaut: 3.5, circuit: 5.0 };
@@ -6644,14 +6391,14 @@ function ohSportTodayCard() {
     return h + '</div>';
   } catch(e) { return ''; }
 }
-// Carte « Trophées sport » de la page Défis
+// Carte « Trophées » de la page Musculation, repliée
 function ohSportTrophiesCard() {
   try {
     var list = musAwards(), n = list.filter(function(a){ return a.ok; }).length;
-    var h = '<div class="mus-card animate-in sp-card" style="margin-top:14px"><div class="mus-card-title">&#127941; Trophées sport · ' + n + ' / ' + list.length + '</div><div class="sp-grid">';
+    var h = '<details class="mus-card sp-card pr-plus pr-troph"><summary>Trophées · ' + n + ' / ' + list.length + '</summary><div class="sp-grid">';
     for (var i = 0; i < list.length; i++) h += '<div class="sp-award' + (list[i].ok ? ' ok' : '') + '"><div class="sp-award-ico">' + list[i].ico + '</div>'
       + '<div class="sp-award-nom">' + list[i].nom + '</div><div class="sp-award-val">' + (list[i].ok ? 'Débloqué' : musFmtCible(list[i])) + '</div></div>';
-    return h + '</div></div>';
+    return h + '</div></details>';
   } catch(e) { return ''; }
 }
 
@@ -7970,7 +7717,7 @@ function ohSeancesAfficherHistorique() {
 /* ════════════════════════════════
    PARA DC — styles intégrés
    ════════════════════════════════ */
-.pdc-wrap { padding: 0 0 2rem; }
+.pdc-wrap { padding: 0.75rem 1rem 2rem; }
 .pdc-tabs-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 0 -1rem; padding: 0 1rem; }
 .pdc-tabs { display: inline-flex; gap: 5px; background: var(--white); border: 1px solid var(--border); border-radius: 12px; padding: 4px; min-width: max-content; }
 .pdc-tab { min-height: 40px; padding: 0 12px; border: 0; border-radius: 9px; background: transparent; color: var(--muted); font: 600 13px var(--font); cursor: pointer; white-space: nowrap; }
@@ -8056,7 +7803,7 @@ function ohSeancesAfficherHistorique() {
 .pdc-hist-notes { font-size: 0.75rem; color: var(--muted); font-style: italic; margin-top: 6px; }
 .pdc-log-row { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
 .pdc-log-lbl { font-size: 0.75rem; font-weight: 800; color: var(--muted); min-width: 28px; }
-.pdc-log-inp { flex: 1; min-height: 40px; border: 1.5px solid var(--border); border-radius: 8px; background: var(--bg); color: var(--text); font-size: 0.95rem; font-weight: 700; padding: 4px 10px; -webkit-appearance: none; }
+.pdc-log-inp { flex: 1; min-width: 0; min-height: 40px; border: 1.5px solid var(--border); border-radius: 8px; background: var(--bg); color: var(--text); font-size: 0.95rem; font-weight: 700; padding: 4px 10px; -webkit-appearance: none; }
 .pdc-log-rep { width: 64px; min-height: 40px; border: 1.5px solid var(--border); border-radius: 8px; background: var(--bg); color: var(--text); font-size: 0.95rem; font-weight: 700; padding: 4px 8px; text-align: center; -webkit-appearance: none; }
 .pdc-log-x { color: var(--muted); font-weight: 700; font-size: 0.9rem; }
 .pdc-add-set { width: 100%; background: none; border: 1.5px dashed var(--border); border-radius: 8px; padding: 8px; color: var(--muted); font-size: 0.82rem; font-weight: 700; cursor: pointer; margin-bottom: 8px; }
