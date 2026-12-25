@@ -1012,22 +1012,75 @@ function ohAuthTab(tab) {
   if (tabPwd)   { tabPwd.style.background   = isMagic ? 'transparent' : '#1a1d2e'; tabPwd.style.color   = isMagic ? '#9098b1' : '#fff'; }
   if (panelMagic) panelMagic.style.display = isMagic ? 'block' : 'none';
   if (panelPwd)   panelPwd.style.display   = isMagic ? 'none'  : 'block';
+  // L'adresse suit d'un onglet à l'autre, l'ancien message disparaît
+  var a = document.getElementById('oh-auth-email-magic'), b = document.getElementById('oh-auth-email-pwd');
+  if (a && b) { if (isMagic) a.value = b.value || a.value; else b.value = a.value || b.value; }
+  ohShowAuthError('');
 }
 
-// ── Magic Link ──
+// Messages de connexion en français
+function ohAuthTxt(e) {
+  var m = String((e && e.message) || e || ''), n = /after (\d+) second/.exec(m), c = (e && e.code) || '';
+  if (n) return 'Un e-mail vient d\'être envoyé. Nouvel envoi possible dans ' + n[1] + ' seconde' + (+n[1] > 1 ? 's' : '') + '.';
+  if (/rate limit/i.test(m) || /over_.*rate_limit/.test(c)) return 'Trop de demandes pour le moment. Utilise le dernier e-mail reçu, ou réessaie dans une heure.';
+  if (/invalid login credentials/i.test(m)) return 'Adresse ou mot de passe incorrect. Si tu n\'as jamais créé de mot de passe, utilise « Créer ou réinitialiser ».';
+  if (/already registered|already exists/i.test(m)) return 'Un compte existe déjà avec cette adresse. Connecte-toi, ou passe par le lien.';
+  if (/not confirmed/i.test(m)) return 'Confirme d\'abord ton adresse avec l\'e-mail reçu.';
+  if (/expired|otp_expired|invalid.*link/i.test(m + c)) return 'Ce lien a expiré ou a déjà servi. Demande un nouveau lien.';
+  if (/different from the old/i.test(m)) return 'Choisis un mot de passe différent de l\'ancien.';
+  if (/password/i.test(m)) return 'Mot de passe refusé : choisis-en un plus long, avec des lettres et des chiffres.';
+  if (/fetch|network|load failed/i.test(m)) return 'Connexion au serveur impossible. Vérifie ton réseau et réessaie.';
+  if (/valid.*email|email.*invalid/i.test(m)) return 'Cette adresse e-mail n\'est pas valide.';
+  return 'La connexion n\'a pas abouti. Réessaie dans un instant.';
+}
+// Bouton d'envoi bloqué pendant le délai imposé par le serveur
+var _ohMagicT = null;
+function ohMagicAttente(sec) {
+  var l = [[document.getElementById('oh-magic-btn'), 'Envoyer un nouveau lien'], [document.getElementById('oh-reset-btn'), 'Créer ou réinitialiser mon mot de passe']], fin = Date.now() + sec * 1000;
+  if (_ohMagicT) clearInterval(_ohMagicT);
+  function tic() {
+    var r = Math.ceil((fin - Date.now()) / 1000), ok = r <= 0;
+    if (ok) { clearInterval(_ohMagicT); _ohMagicT = null; }
+    l.forEach(function(x) { if (!x[0]) return; x[0].disabled = !ok; x[0].style.opacity = ok ? '' : '0.55'; x[0].textContent = ok ? x[1] : 'Nouvel envoi dans ' + r + ' s'; });
+  }
+  _ohMagicT = setInterval(tic, 500); tic();
+}
+// ── Lien de connexion ──
 function ohSendMagicLink() {
-  if (!_ohSupa) { ohToast('Supabase non configuré'); return; }
-  var emailEl = document.getElementById('oh-auth-email-magic');
-  var email = emailEl ? emailEl.value.trim() : '';
-  if (!email || email.indexOf('@') === -1) { ohShowAuthError('Entre une adresse email valide'); return; }
-  _ohSupa.auth.signInWithOtp({ email: email, options: { emailRedirectTo: window.location.href } })
+  if (!_ohSupa) { ohToast('Connexion indisponible'); return; }
+  var emailEl = document.getElementById('oh-auth-email-magic'), b = document.getElementById('oh-magic-btn');
+  var email = emailEl ? emailEl.value.trim() : '', sent = document.getElementById('oh-magic-sent');
+  if (!email || email.indexOf('@') === -1) { ohShowAuthError('Entre une adresse e-mail valide'); return; }
+  if (b && b.disabled) return;
+  ohShowAuthError(''); if (b) b.disabled = true;
+  _ohSupa.auth.signInWithOtp({ email: email, options: { emailRedirectTo: window.location.origin + window.location.pathname } })
     .then(function(res) {
-      if (res.error) { ohShowAuthError(res.error.message); }
-      else {
-        var sent = document.getElementById('oh-magic-sent');
-        if (sent) sent.style.display = 'block';
+      if (res.error) {
+        var n = /after (\d+) second/.exec(res.error.message || '');
+        if (n) ohMagicAttente(+n[1] + 1); else if (b) b.disabled = false;
+        ohShowAuthError(ohAuthTxt(res.error)); return;
       }
-    });
+      if (sent) sent.style.display = 'block';
+      ohMagicAttente(60);
+    }).catch(function(e) { if (b) b.disabled = false; ohShowAuthError(ohAuthTxt(e)); });
+}
+
+// ── Mot de passe oublié ou jamais créé : un seul e-mail, puis on choisit le mot de passe ──
+function ohPwdOublie() {
+  if (!_ohSupa) { ohToast('Connexion indisponible'); return; }
+  var e = document.getElementById('oh-auth-email-pwd'), b = document.getElementById('oh-reset-btn'), m = e ? e.value.trim() : '';
+  if (!m || m.indexOf('@') === -1) { ohShowAuthError('Entre d\'abord ton adresse e-mail ci-dessus.'); if (e) e.focus(); return; }
+  if (b && b.disabled) return;
+  ohShowAuthError(''); if (b) b.disabled = true;
+  _ohSupa.auth.resetPasswordForEmail(m, { redirectTo: window.location.origin + window.location.pathname }).then(function(r) {
+    if (r.error) {
+      var n = /after (\d+) second/.exec(r.error.message || '');
+      if (n) ohMagicAttente(+n[1] + 1); else if (b) b.disabled = false;
+      ohShowAuthError(ohAuthTxt(r.error)); return;
+    }
+    ohMagicAttente(60);
+    ohShowAuthError('Si un compte existe avec cette adresse, un e-mail vient de partir. Touche son lien brièvement, sans appui long : tu pourras choisir ton mot de passe.', true);
+  }).catch(function(x) { if (b) b.disabled = false; ohShowAuthError(ohAuthTxt(x)); });
 }
 
 // ── Email + Password ──
@@ -1038,9 +1091,9 @@ function ohSignInWithPassword() {
   if (!email || !pwd) { ohShowAuthError('Email et mot de passe requis'); return; }
   _ohSupa.auth.signInWithPassword({ email: email.trim(), password: pwd })
     .then(function(res) {
-      if (res.error) { ohShowAuthError(res.error.message); }
+      if (res.error) { ohShowAuthError(ohAuthTxt(res.error)); }
       else { ohHideLoginScreen(); ohOnboardingInit(); }
-    });
+    }).catch(function(e) { ohShowAuthError(ohAuthTxt(e)); });
 }
 
 function ohSignUpWithPassword() {
@@ -1051,14 +1104,41 @@ function ohSignUpWithPassword() {
   if (pwd.length < 6) { ohShowAuthError('Mot de passe trop court (6 caractères min)'); return; }
   _ohSupa.auth.signUp({ email: email.trim(), password: pwd })
     .then(function(res) {
-      if (res.error) { ohShowAuthError(res.error.message); }
-      else { ohShowAuthError('✅ Compte créé ! Vérifie ton email pour confirmer.'); }
-    });
+      if (res.error) { ohShowAuthError(ohAuthTxt(res.error)); return; }
+      if (res.data && res.data.session) { ohHideLoginScreen(); ohOnboardingInit(); return; }
+      if (res.data && res.data.user && res.data.user.identities && !res.data.user.identities.length) { ohShowAuthError(ohAuthTxt('already registered')); return; }
+      ohShowAuthError('Compte créé. Confirme-le avec l\'e-mail que tu viens de recevoir.', true);
+    }).catch(function(e) { ohShowAuthError(ohAuthTxt(e)); });
 }
 
-function ohShowAuthError(msg) {
+function ohShowAuthError(msg, ok) {
   var el = document.getElementById('oh-auth-error');
-  if (el) { el.textContent = msg; el.style.display = 'block'; }
+  if (!el) return;
+  el.textContent = msg || ''; el.style.display = msg ? 'block' : 'none';
+  el.style.background = ok ? '#e8fdf6' : ''; el.style.color = ok ? '#06694f' : '';
+}
+// Lien expiré ou déjà utilisé : le serveur renvoie l'erreur dans l'adresse
+function ohAuthLienErreur() {
+  var h = window.location.hash || ''; if (h.indexOf('error') === -1) return;
+  var q = new URLSearchParams(h.slice(1)); if (!q.get('error') && !q.get('error_code')) return;
+  try { history.replaceState(null, '', window.location.pathname); } catch(e) {}
+  ohShowAuthError(ohAuthTxt({ message: q.get('error_description') || '', code: q.get('error_code') || '' }));
+}
+// ── Mot de passe : créé ou changé depuis Moi, une fois connecté ──
+function ohPwdOpen() {
+  ohMoiModal('Mon mot de passe', '<form id="pwd-form" onsubmit="return false" style="padding:0.2rem 0 0.8rem">'
+    + '<p style="font-size:0.95rem;line-height:1.45;color:#4a5068;margin-bottom:0.9rem">Avec un mot de passe, tu te connectes sur tous tes appareils sans attendre d\'e-mail.</p>'
+    + '<input type="email" id="pwd-mail" autocomplete="username" readonly tabindex="-1" aria-label="Compte" style="width:100%;border:0;background:none;font:600 16px var(--font);color:#1a1d2e;padding:0 0 0.8rem">'
+    + _formRow('Nouveau mot de passe (8 caractères minimum)', 'password', 'pwd-new', '', '') + '</form>', function() {
+      var v = (document.getElementById('pwd-new') || {}).value || '';
+      if (v.length < 8) { ohToast('Mot de passe non enregistré : 8 caractères minimum', 4000); return; }
+      _ohSupa.auth.updateUser({ password: v }).then(function(r) { ohToast(r.error ? ohAuthTxt(r.error) : 'Mot de passe enregistré ✓', 4000); }, function(e) { ohToast(ohAuthTxt(e), 4000); });
+    }, 'Enregistrer');
+  var n = document.getElementById('pwd-new'); if (n) n.setAttribute('autocomplete', 'new-password');
+  ohCompteMail(function(m) { var e = document.getElementById('pwd-mail'); if (e) e.value = m; });
+}
+function ohCompteMail(cb) {
+  if (_ohSupa) _ohSupa.auth.getSession().then(function(r) { var u = r && r.data && r.data.session && r.data.session.user; if (u && u.email) cb(u.email); }, function() {});
 }
 
 // ── Écouter les changements de session (magic link callback) ──
@@ -1068,6 +1148,10 @@ function ohSupaWatchSession() {
     if (event === 'SIGNED_IN' && session) {
       ohHideLoginScreen();
       ohOnboardingInit();
+    }
+    if (event === 'PASSWORD_RECOVERY' && session) { // retour depuis l'e-mail de réinitialisation
+      ohHideLoginScreen();
+      setTimeout(ohPwdOpen, 700);
     }
     if (event === 'SIGNED_OUT') {
       ohShowLoginScreen();
@@ -1103,7 +1187,7 @@ function ohInitWithSupabase() {
       if (typeof ohOnboardingInit === 'function') ohOnboardingInit();
     } else {
       // Pas de session — montrer l'écran de connexion
-      ohShowLoginScreen();
+      ohShowLoginScreen(); ohAuthLienErreur();
     }
   });
 }
@@ -1129,7 +1213,7 @@ function ohInitWithSupabase() {
   <div style="text-align:center;margin-bottom:2rem">
     <div style="font-size:3.5rem;margin-bottom:0.5rem">💚</div>
     <div style="font-size:2rem;font-weight:900;color:#1a1d2e;letter-spacing:-0.03em">OmniHealth</div>
-    <div style="font-size:0.9rem;color:#9098b1;margin-top:0.3rem">Votre santé, votre vie</div>
+    <div style="font-size:0.9rem;color:#9098b1;margin-top:0.3rem">Ta santé, ta vie</div>
   </div>
 
   <!-- Carte de connexion -->
@@ -1141,7 +1225,7 @@ function ohInitWithSupabase() {
       <button type="button" id="oh-tab-magic" onclick="ohAuthTab('magic')"
         style="flex:1;padding:0.6rem;border:none;border-radius:10px;font-weight:700;font-size:0.9rem;
         cursor:pointer;transition:all 0.2s;min-height:44px;background:#00c896;color:#fff">
-        ✉️ Lien magique
+        ✉️ Lien par e-mail
       </button>
       <button type="button" id="oh-tab-pwd" onclick="ohAuthTab('pwd')"
         style="flex:1;padding:0.6rem;border:none;border-radius:10px;font-weight:700;font-size:0.9rem;
@@ -1159,15 +1243,15 @@ function ohInitWithSupabase() {
         style="width:100%;padding:0.85rem 1rem;border:1.5px solid #e8ecf2;border-radius:14px;
         font-size:0.95rem;color:#1a1d2e;outline:none;min-height:44px;margin-bottom:1rem"
         onfocus="this.style.borderColor='#00c896'" onblur="this.style.borderColor='#e8ecf2'">
-      <button type="button" onclick="ohSendMagicLink()"
+      <button type="button" id="oh-magic-btn" onclick="ohSendMagicLink()"
         style="width:100%;padding:0.9rem;background:#00c896;border:none;border-radius:14px;
         color:#fff;font-size:0.95rem;font-weight:800;cursor:pointer;min-height:44px;
         box-shadow:0 4px 12px rgba(0,200,150,0.35)">
         Envoyer le lien de connexion
       </button>
       <div id="oh-magic-sent" style="display:none;text-align:center;margin-top:1rem;
-        padding:0.8rem;background:#e8fdf6;border-radius:12px;color:#00a877;font-size:0.85rem;font-weight:600">
-        ✅ Lien envoyé ! Vérifie ta boîte mail.
+        padding:0.8rem;background:#e8fdf6;border-radius:12px;color:#06694f;font-size:0.92rem;line-height:1.45;font-weight:600">
+        Lien envoyé. Ouvre le dernier e-mail reçu et touche le lien une seule fois, brièvement. Un appui long l'utiliserait sans te connecter.
       </div>
     </div>
 
@@ -1191,6 +1275,11 @@ function ohInitWithSupabase() {
         style="width:100%;padding:0.9rem;background:#1a1d2e;border:none;border-radius:14px;
         color:#fff;font-size:0.95rem;font-weight:800;cursor:pointer;min-height:44px;margin-bottom:0.6rem">
         Se connecter
+      </button>
+      <button type="button" id="oh-reset-btn" onclick="ohPwdOublie()"
+        style="width:100%;background:none;border:none;color:#06694f;font-size:0.95rem;font-weight:700;
+        text-decoration:underline;cursor:pointer;min-height:44px;margin-bottom:0.6rem">
+        Créer ou réinitialiser mon mot de passe
       </button>
       <button type="button" onclick="ohSignUpWithPassword()"
         style="width:100%;padding:0.9rem;background:#f5f7fa;border:none;border-radius:14px;
@@ -2412,6 +2501,7 @@ function ohJournalBuildSheet() {
     + '<div data-oh-panel style="position:fixed;bottom:0;left:0;right:0;z-index:9002;'
     + 'background:#f5f7fa;border-radius:24px 24px 0 0;'
     + 'max-height:88vh;display:flex;flex-direction:column;'
+    + (_ohJournalTab === 'search' || _ohJournalTab === 'manuel' ? 'height:88vh;' : '')
     + 'box-shadow:0 -8px 40px rgba(0,0,0,0.18);">'
     +   '<div style="padding:0.8rem 1rem 0.4rem;background:#fff;border-radius:24px 24px 0 0;">'
     +     '<div style="width:40px;height:4px;background:#e0e4ea;border-radius:99px;margin:0 auto 0.7rem;"></div>'
@@ -2428,7 +2518,7 @@ function ohJournalBuildSheet() {
     +       '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3M7 8v8M10.5 8v8M13.5 8v8M17 8v8"/></svg>'
     +       'Scanner un code-barres</button>'
     +   '</div>'
-    +   '<div id="oh-journal-content" style="overflow-y:auto;flex:1;padding:0.5rem 0 5rem;">'
+    +   '<div id="oh-journal-content" style="overflow-y:auto;overscroll-behavior:contain;flex:1;padding:0.5rem 0 ' + (_ohJournalTab === 'search' || _ohJournalTab === 'manuel' ? '46vh' : '5rem') + ';">'
     +     '<div id="oh-meal-items">' + ohMealItems() + '</div>' + contentHTML
     +   '</div>'
     + '</div>';
@@ -2643,65 +2733,43 @@ function ohJournalBackToCats() {
 }
 
 // ── Onglet Recherche ──
+// Le champ est créé une seule fois : seules les zones de résultats sont redessinées,
+// sinon l'iPhone perd le clavier et l'appui long sur « effacer » à chaque lettre.
 function ohJournalTabSearch() {
-  var results = _ohJournalSearch.length > 1 ? ohFoodSearch(_ohJournalSearch, 30) : [];
-
-  var html = '<div style="padding:0.5rem 0.75rem 0;">'
-    + '<div style="background:#fff;border-radius:14px;display:flex;align-items:center;gap:0.5rem;padding:0.65rem 0.9rem;box-shadow:0 2px 8px rgba(0,0,0,0.06);">'
-    + '<span style="color:#aaa;font-size:1rem;">🔍</span>'
-    + '<input id="oh-journal-search-input" type="text" placeholder="Chercher un aliment..." '
-    + 'value="' + _ohJournalSearch.replace(/"/g, '&quot;') + '" '
-    + 'oninput="ohJournalDoSearch(this.value)" '
-    + 'style="border:none;outline:none;flex:1;font-size:0.9rem;color:#1a1d2e;background:transparent;" />'
-    + (_ohJournalSearch ? '<button type="button" onclick="ohJournalClearSearch()" style="border:none;background:none;color:#aaa;font-size:0.9rem;cursor:pointer;padding:0;">✕</button>' : '')
-    + '</div></div>';
-
-  if (_ohJournalSearch.length > 1 && results.length === 0) {
-    html += '<div style="text-align:center;padding:2.5rem 1rem;color:#aaa;">'
-      + '<div style="font-size:2rem;margin-bottom:0.5rem;">😕</div>'
-      + '<div style="font-size:0.85rem;">Aucun résultat pour « ' + _ohJournalSearch + ' »</div>'
-      + '</div>';
-  } else if (results.length > 0) {
-    html += '<div style="padding:0.5rem 0.75rem 0;">';
-    for (var i = 0; i < results.length; i++) {
-      html += ohJournalFoodRow(results[i]);
-    }
-    html += '</div>';
-  } else {
-    // Suggestions quand pas encore de saisie
-    html += '<div style="padding:1.5rem 0.75rem 0;">'
-      + '<div style="font-size:0.75rem;color:#aaa;text-transform:uppercase;letter-spacing:0.06em;margin-bottom:0.6rem;">Suggestions</div>';
-    var suggestions = ['Poulet', 'Riz', 'Banane', 'Yaourt', 'Œuf', 'Avocat', 'Amandes'];
-    for (var s = 0; s < suggestions.length; s++) {
-      html += '<button type="button" onclick="ohJournalDoSearch(\'' + suggestions[s] + '\')" '
-        + 'style="display:inline-block;background:#fff;border:none;border-radius:20px;'
-        + 'padding:0.4rem 0.85rem;margin:0.25rem;font-size:0.8rem;color:#1a1d2e;cursor:pointer;'
-        + '-webkit-tap-highlight-color:transparent;">'
-        + suggestions[s] + '</button>';
-    }
-    html += '</div>';
-  }
-  if (typeof ohFoodOnlineBlock === 'function') html += ohFoodOnlineBlock();
-  return html;
+  return '<div style="padding:0.5rem 0.75rem 0;">'
+    + '<div class="rch-champ"><span aria-hidden="true">🔍</span>'
+    + '<input id="oh-journal-search-input" type="search" placeholder="Aliment ou marque" aria-label="Chercher un aliment ou une marque" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search" '
+    + 'value="' + ohEsc(_ohJournalSearch) + '" oninput="ohJournalDoSearch(this.value)" onkeydown="if(event.key===\'Enter\'){ohOnlineNow();this.blur()}">'
+    + '<button type="button" id="oh-search-x" onclick="ohJournalClearSearch()" aria-label="Effacer la recherche"' + (_ohJournalSearch ? '' : ' style="visibility:hidden"') + '>✕</button>'
+    + '</div></div><div id="oh-search-local">' + ohSearchLocal() + '</div><div id="oh-search-online">' + ohFoodOnlineBlock() + '</div>';
 }
-
+function ohSearchLocal() {
+  var q = _ohJournalSearch, h = '', i;
+  if (q.trim().length > 1) {
+    var r = ohFoodSearch(q, 30);
+    if (!r.length) return '';
+    h = '<div style="padding:0.5rem 0.75rem 0;">';
+    for (i = 0; i < r.length; i++) h += ohJournalFoodRow(r[i]);
+    return h + '</div>';
+  }
+  var sug = ['Poulet', 'Riz', 'Banane', 'Yaourt', 'Œuf', 'Avocat', 'Amandes'];
+  h = '<div style="padding:1.2rem 0.75rem 0;">';
+  for (i = 0; i < sug.length; i++) h += '<button type="button" class="rch-sug" onclick="ohJournalPick(\'' + sug[i] + '\')">' + sug[i] + '</button>';
+  return h + '</div>';
+}
 function ohJournalDoSearch(val) {
   _ohJournalSearch = val || '';
-  var content = document.getElementById('oh-journal-content');
-  if (content) {
-    content.innerHTML = ohJournalTabSearch();
-    // Focus the input again
-    var inp = document.getElementById('oh-journal-search-input');
-    if (inp) {
-      inp.focus();
-      // Place cursor at end
-      var len = inp.value.length;
-      inp.setSelectionRange(len, len);
-    }
-  }
+  var x = document.getElementById('oh-search-x'), l = document.getElementById('oh-search-local');
+  if (x) x.style.visibility = _ohJournalSearch ? 'visible' : 'hidden';
+  if (l) l.innerHTML = ohSearchLocal();
+  ohOnlineSoon();
 }
-
+function ohJournalPick(val) {
+  var i = document.getElementById('oh-journal-search-input'); if (i) i.value = val;
+  ohJournalDoSearch(val); ohOnlineNow();
+}
 function ohJournalClearSearch() {
+  var i = document.getElementById('oh-journal-search-input'); if (i) { i.value = ''; i.focus(); }
   ohJournalDoSearch('');
 }
 
@@ -2715,7 +2783,7 @@ function ohJournalFoodRow(food) {
     + 'display:flex;align-items:center;justify-content:center;font-size:1.3rem;flex-shrink:0;">'
     + food.ico + '</div>'
     + '<div style="flex:1;margin:0 0.6rem;min-width:0;">'
-    + '<div style="font-size:0.86rem;font-weight:700;color:#1a1d2e;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + food.n + '</div>'
+    + '<div style="font-size:0.9rem;line-height:1.25;font-weight:700;color:#1a1d2e;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;">' + food.n + '</div>'
     + '<div style="font-size:0.72rem;color:#aaa;">' + food.kcal + ' kcal · ' + food.prot + 'g P · ' + food.gluc + 'g G · ' + food.lip + 'g L <span style="color:#bbb;font-size:0.65rem;">/ 100g</span></div>'
     + '</div>'
     + '<button type="button" onclick="ohFoodToggleFavori(\'' + safeName + '\');ohJournalRefreshRow(this,\'' + safeName + '\')" '
@@ -4057,7 +4125,12 @@ function ohMoiRender() {
       +       '<span style="' + _ARR + '">&#8250;</span>'
       +     '</button>'
       +     (_ohSupa ? (
-              '<button type="button" style="' + _BTN + '" onclick="ohSupaSignOut()">'
+              '<button type="button" style="' + _BTN + '" onclick="ohPwdOpen()">'
+      +       '<div style="' + _ICO + 'background:#dbeafe"><span>&#128273;</span></div>'
+      +       '<div style="' + _LBL + '">Mon mot de passe<span id="moi-compte" style="display:block;font-size:0.82rem;font-weight:500;color:#4a5068;overflow-wrap:anywhere"></span></div>'
+      +       '<span style="' + _ARR + '">&#8250;</span>'
+      +       '</button>'
+      +       '<button type="button" style="' + _BTN + '" onclick="ohSupaSignOut()">'
       +       '<div style="' + _ICO + 'background:#fff3cd"><span>&#128275;</span></div>'
       +       '<div style="' + _LBL + '">Se d&#233;connecter</div>'
       +       '<span style="' + _ARR + '">&#8250;</span>'
@@ -4072,6 +4145,7 @@ function ohMoiRender() {
       + '</div>';
 
     ohPoidsRender();
+    ohCompteMail(function(m) { var e = document.getElementById('moi-compte'); if (e) e.textContent = 'Connecté avec ' + m; });
   } catch(err) {
     c.innerHTML = '<div style="text-align:center;padding:2rem;color:#666">Erreur: ' + (err.message || err) + '</div>';
   }
@@ -4328,7 +4402,7 @@ function ohSettingsOpen() {
   ohMoiModal('Mes données', '<div class="md">'
     + (_ohSupa ? bloc('Dans ton compte', 'Ton profil : prénom, âge, sexe, taille, poids actuel, mobilité, handicap si tu l\'as indiqué, objectif de poids et barre max. Tu le retrouves sur tes autres appareils.') : '')
     + bloc('Sur cet appareil seulement', 'Tes repas, pesées, séances, objectif d\'entraînement, eau, sommeil et stress. Si tu effaces les données du navigateur, ils sont perdus.')
-    + bloc('Recherche de produits', 'Quand tu scannes ou cherches un produit du commerce, seul le code ou le mot cherché est envoyé à Open Food Facts.')
+    + bloc('Recherche de produits', 'Quand tu scannes ou cherches un aliment, seul le code ou le mot cherché est envoyé à Open Food Facts.')
     + '</div>', null, null, true);
 }
 
@@ -6352,7 +6426,7 @@ function ohFoodSearch(query, limit) {
 }
 
 // ── Produits du commerce (Open Food Facts) ──
-var _ohOnline = { q: '', status: 'idle', names: [], last: 0 };
+var _ohOnline = { q: '', status: 'idle', names: [], n: 20, seq: 0, timer: null, ctrl: null, cache: {} };
 var _ohOnlineMap = {};
 function ohFoodCleanName(s) { return String(s == null ? '' : s).replace(/[<>"`\\&]/g, ' ').replace(/'/g, '’').replace(/\s+/g, ' ').trim().slice(0, 70); }
 function ohFoodNum(v) { var n = parseFloat(v); return (isFinite(n) && n >= 0 && n <= 100) ? Math.round(n * 10) / 10 : 0; }
@@ -6389,56 +6463,118 @@ function ohFoodKeepOnline(food) {
     }
   } catch(e) {}
 })();
-function ohFoodOnlineUrl(q) {
-  return 'https://world.openfoodfacts.org/cgi/search.pl?search_terms=' + encodeURIComponent(q)
-    + '&search_simple=1&action=process&json=1&page_size=20&tagtype_0=countries&tag_contains_0=contains&tag_0=france'
-    + '&fields=code,product_name,product_name_fr,brands,nutriments';
+// B-11 : recherche en deux passes. 1) texte libre, pour reconnaître la marque ; 2) produits de cette marque,
+// ou à défaut produits dont le nom contient tous les mots. Les plus scannés d'abord.
+var OH_OFF_SEARCH = 'https://search.openfoodfacts.org/search?langs=fr&page_size=100&fields=code,product_name_fr,product_name,generic_name_fr,brands,quantity,unique_scans_n,nutriments&q=';
+function ohMarqueTxt(b) { return ohFoodCleanName(String(b == null ? '' : b).replace(/^[a-z]{2}:/, '').replace(/-/g, ' ')); }
+function ohMarqueListe(b) { return Array.isArray(b) ? b : b ? String(b).split(',') : []; }
+// Marque citée dans la recherche : { nom, valeurs } ou null
+function ohMarqueTrouve(q, hits) {
+  var t = ' ' + ohFoodNorm(q) + ' ', m = {}, nb = {}, tot = 0, best = null, k;
+  hits.forEach(function(p) {
+    var l = ohMarqueListe(p && p.brands), vu = {}; if (l.length) tot++;
+    l.forEach(function(b) {
+      var n = ohFoodNorm(ohMarqueTxt(b)); if (n.length < 2 || t.indexOf(' ' + n + ' ') === -1) return;
+      (m[n] = m[n] || {})[b] = 1; if (!vu[n]) { vu[n] = 1; nb[n] = (nb[n] || 0) + 1; }
+    });
+  });
+  // Un mot courant (« riz », « skyr ») sert parfois de marque sur quelques fiches : on l'ignore
+  for (k in m) if (nb[k] / tot >= 0.1 && (t.trim() !== k || nb[k] >= 3) && (!best || k.length > best.length)) best = k;
+  return best ? { nom: best, valeurs: Object.keys(m[best]).slice(0, 8), reste: t.replace(' ' + best + ' ', ' ').trim() } : null;
 }
-function ohFoodOnlineApply(q, json) {
-  var list = (json && Array.isArray(json.products)) ? json.products : [], names = [], vus = {};
-  for (var i = 0; i < list.length; i++) {
-    var f = ohFoodFromOFF(list[i]); if (!f || vus[f.n]) continue;
-    vus[f.n] = 1; _ohOnlineMap[f.n] = f; names.push(f.n);
-  }
-  _ohOnline.status = 'done'; _ohOnline.names = names;
+function ohMarqueQuery(m) {
+  return (m.reste ? m.reste + ' ' : '') + 'brands:(' + m.valeurs.map(function(v) { return '"' + v.replace(/["\\]/g, ' ') + '"'; }).join(' OR ') + ')';
 }
-function ohFoodOnlineSearch() {
-  var q = String(_ohJournalSearch || '').trim(); if (q.length < 3 || _ohOnline.status === 'loading') return;
-  var now = Date.now(); if (now - _ohOnline.last < 3000 && _ohOnline.q !== q) { if (typeof ohToast === 'function') ohToast('Patiente quelques secondes'); return; }
-  _ohOnline = { q: q, status: 'loading', names: [], last: now };
-  ohJournalDoSearch(_ohJournalSearch);
-  var ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
-  var timer = setTimeout(function(){ if (ctrl) ctrl.abort(); }, 12000);
-  var done = function() { clearTimeout(timer); if (String(_ohJournalSearch || '').trim() === q) ohJournalDoSearch(_ohJournalSearch); };
-  try {
-    fetch(ohFoodOnlineUrl(q), ctrl ? { signal: ctrl.signal } : {})
-      .then(function(r){ if (!r.ok) throw new Error('http'); return r.json(); })
-      .then(function(j){ if (_ohOnline.q === q) ohFoodOnlineApply(q, j); })
-      .catch(function(){ if (_ohOnline.q === q) _ohOnline.status = 'error'; })
-      .then(done);
-  } catch(e) { _ohOnline.status = 'error'; done(); }
+// Fiche produit → aliment, avec un nom parlant
+function ohFoodFromSearch(p, marque) {
+  if (!p) return null;
+  var nom = String(p.product_name_fr || p.product_name || ''), gen = String(p.generic_name_fr || ''), l = ohMarqueListe(p.brands).map(ohMarqueTxt).filter(Boolean), b = '', i;
+  for (i = 0; i < l.length; i++) if (marque && ohFoodNorm(l[i]) === marque) { b = l[i]; break; }
+  if (!b && l.length) b = l[l.length - 1];
+  if (/^[a-z]/.test(b)) b = b.replace(/(^|\s)([a-zà-ÿ])/g, function(x, e, c) { return e + c.toUpperCase(); });
+  var nn = ohFoodNorm(nom);
+  if ((!nn || nn === ohFoodNorm(b) || nn === marque) && gen && gen.indexOf('\ufffd') === -1) nom = gen; // fiche nommée seulement par sa marque
+  if (nom.indexOf('\ufffd') !== -1) return null;
+  nom = nom.trim(); nom = nom.charAt(0).toUpperCase() + nom.slice(1);
+  return ohFoodFromOFF({ product_name_fr: nom, brands: b.replace(/,/g, ' '), nutriments: p.nutriments });
 }
-// Bloc affiché sous les résultats locaux de la recherche du journal
+function ohOnlineListe(q, hits, marque, strict) {
+  var toks = ohFoodTokens(q), out = [], vus = {};
+  hits.forEach(function(p) {
+    var f = ohFoodFromSearch(p, marque); if (!f) return;
+    var h = ohFoodNorm(f.n);
+    if (strict) for (var i = 0; i < toks.length; i++) if (h.indexOf(toks[i]) === -1) return;
+    if (vus[h]) { // même nom : on garde la seconde fiche seulement si elle est vraiment différente
+      if (vus[h].some(function(k) { return Math.abs(k - f.kcal) <= Math.max(8, k * 0.06); })) return;
+      var qt = ohFoodCleanName(p.quantity).slice(0, 14); if (!qt) return;
+      f.n = f.n + ' · ' + qt; if (vus[ohFoodNorm(f.n)]) return; vus[ohFoodNorm(f.n)] = [f.kcal];
+    }
+    (vus[h] = vus[h] || []).push(f.kcal);
+    out.push(ohScanUniqueName(f, String(p.code || '')));
+  });
+  return out;
+}
+// Les plus scannés d'abord, avec priorité aux codes-barres français (300 à 379)
+function ohOnlineTri(hits) {
+  var s = function(p) { return (+p.unique_scans_n || 0) * (/^3[0-7]\d{11}$/.test(String(p.code || '')) ? 3 : 1); };
+  return hits.map(function(p, i) { return { p: p, s: s(p), i: i }; }).sort(function(a, b) { return b.s - a.s || a.i - b.i; }).map(function(x) { return x.p; });
+}
+function ohOnlineFetch(url, ctrl) {
+  return fetch(url, ctrl ? { signal: ctrl.signal } : {}).then(function(r) { if (!r.ok) throw new Error('http'); return r.json(); })
+    .then(function(j) { return (j && Array.isArray(j.hits)) ? j.hits : []; });
+}
+function ohOnlineChercher(q, ctrl) {
+  var qn = ohFoodNorm(q), pop = '&sort_by=-unique_scans_n';
+  return ohOnlineFetch(OH_OFF_SEARCH + encodeURIComponent(qn), ctrl).then(function(a) {
+    if (!a.length) return [];
+    var m = ohMarqueTrouve(qn, a);
+    return ohOnlineFetch(OH_OFF_SEARCH + encodeURIComponent(m ? ohMarqueQuery(m) : qn) + pop, ctrl).then(function(b) {
+      b = ohOnlineTri(b);
+      var l = m ? ohOnlineListe(qn, b, m.nom, false) : ohOnlineListe(qn, b, '', true);
+      if (l.length < 8) { // complète avec la première passe, sans répéter
+        var deja = {}; l.forEach(function(f) { deja[f.n] = 1; });
+        l = l.concat(ohOnlineListe(qn, a, m ? m.nom : '', true).filter(function(f) { return !deja[f.n]; }));
+      }
+      return l;
+    });
+  });
+}
+function ohOnlineDraw() { var el = document.getElementById('oh-search-online'); if (el) el.innerHTML = ohFoodOnlineBlock(); }
+// Attend la fin de la frappe : pas de requête à chaque lettre
+function ohOnlineSoon() {
+  var o = _ohOnline, q = ohFoodNorm(_ohJournalSearch);
+  if (o.timer) { clearTimeout(o.timer); o.timer = null; }
+  if (q === o.q && (o.status === 'done' || o.status === 'loading')) return;
+  o.seq++; if (o.ctrl) { o.ctrl.abort(); o.ctrl = null; }
+  o.q = q; o.names = []; o.n = 20;
+  if (q.length < 3) { o.status = 'idle'; ohOnlineDraw(); return; }
+  if (o.cache[q]) { o.names = o.cache[q]; o.status = 'done'; ohOnlineDraw(); return; }
+  o.status = 'wait'; ohOnlineDraw();
+  o.timer = setTimeout(ohOnlineNow, 800);
+}
+function ohOnlineNow() {
+  var o = _ohOnline, q = ohFoodNorm(_ohJournalSearch);
+  if (o.timer) { clearTimeout(o.timer); o.timer = null; }
+  if (q.length < 3 || (q === o.q && (o.status === 'done' || o.status === 'loading'))) return;
+  var seq = ++o.seq, ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null, t = setTimeout(function() { if (ctrl) ctrl.abort(); }, 12000);
+  o.q = q; o.names = []; o.n = 20; o.ctrl = ctrl; o.status = 'loading'; ohOnlineDraw();
+  ohOnlineChercher(q, ctrl).then(function(l) {
+    if (seq !== o.seq) return;
+    o.names = l.map(function(f) { _ohOnlineMap[f.n] = f; return f.n; }); o.cache[q] = o.names; o.status = 'done';
+  }).catch(function() { if (seq === o.seq) o.status = 'error'; }).then(function() { clearTimeout(t); if (seq === o.seq) { o.ctrl = null; ohOnlineDraw(); } });
+}
+function ohOnlinePlus() { _ohOnline.n += 30; ohOnlineDraw(); }
+function ohOnlineManuel() { var q = _ohJournalSearch.trim(); ohJournalSetTab('manuel'); var n = document.getElementById('manu-name'); if (n) n.value = q; }
+// Bloc affiché sous les aliments de l'app
 function ohFoodOnlineBlock() {
-  var q = String(_ohJournalSearch || '').trim(); if (q.length < 3) return '';
-  var qh = q.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-  var h = '<div style="padding:0 0.75rem 1rem">';
-  if (_ohOnline.q !== q || _ohOnline.status === 'idle') {
-    h += '<button type="button" class="of-btn" onclick="ohFoodOnlineSearch()">🛒 Chercher « ' + qh + ' » dans les produits du commerce</button>';
-  } else if (_ohOnline.status === 'loading') {
-    h += '<div class="of-note">Recherche en cours…</div>';
-  } else if (_ohOnline.status === 'error') {
-    h += '<div class="of-note">Recherche en ligne indisponible pour l\'instant. Réessaie dans une minute.</div>'
-      + '<button type="button" class="of-btn" onclick="ohFoodOnlineSearch()">Réessayer</button>';
-  } else {
-    var rows = '', n = 0;
-    for (var i = 0; i < _ohOnline.names.length; i++) { var f = _ohOnlineMap[_ohOnline.names[i]]; if (f) { rows += ohJournalFoodRow(f); n++; } }
-    h += '<div class="of-title">Produits du commerce</div>' + (n ? rows : '<div class="of-note">Aucun produit trouvé pour cette recherche.</div>')
-      + '<div class="of-note">Données : Open Food Facts</div>';
-  }
-  return h + '</div>';
+  var o = _ohOnline, h = '<div style="padding:0 0.75rem 1rem"><div class="of-title">Produits de marque</div>', i, f, r = '';
+  if (ohFoodNorm(_ohJournalSearch).length < 3) return '';
+  if (o.status === 'wait' || o.status === 'loading' || o.status === 'idle') return h + '<div class="of-note" role="status">Recherche…</div></div>';
+  if (o.status === 'error') return h + '<div class="of-note" role="status">Recherche en ligne impossible pour l\'instant.</div><button type="button" class="of-btn" onclick="ohOnlineNow()">Réessayer</button></div>';
+  for (i = 0; i < o.names.length && i < o.n; i++) { f = ohFoodByName(o.names[i]); if (f) r += ohJournalFoodRow(f); }
+  if (!r) return h + '<div class="of-note" role="status">Aucun produit de marque trouvé.</div><button type="button" class="of-btn" onclick="ohOnlineManuel()">Saisir à la main</button></div>';
+  return h + r + (o.names.length > o.n ? '<button type="button" class="of-btn" onclick="ohOnlinePlus()">Afficher plus</button>' : '') + '<div class="of-note">Source : Open Food Facts, base participative</div></div>';
 }
-
 
 // ══════════════════════════════════════════════════════════════
 // B-04 : contenu du repas (retirer / annuler), ajout rapide, historique 7 et 30 jours
@@ -7661,8 +7797,8 @@ function ohSeancesAfficherHistorique() {
 .pdc-hist-notes { font-size: 0.75rem; color: var(--muted); font-style: italic; margin-top: 6px; }
 .pdc-log-row { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
 .pdc-log-lbl { font-size: 0.75rem; font-weight: 800; color: var(--muted); min-width: 28px; }
-.pdc-log-inp { flex: 1; min-width: 0; min-height: 40px; border: 1.5px solid var(--border); border-radius: 8px; background: var(--bg); color: var(--text); font-size: 0.95rem; font-weight: 700; padding: 4px 10px; -webkit-appearance: none; }
-.pdc-log-rep { width: 64px; min-height: 40px; border: 1.5px solid var(--border); border-radius: 8px; background: var(--bg); color: var(--text); font-size: 0.95rem; font-weight: 700; padding: 4px 8px; text-align: center; -webkit-appearance: none; }
+.pdc-log-inp { flex: 1; min-width: 0; min-height: 40px; border: 1.5px solid var(--border); border-radius: 8px; background: var(--bg); color: var(--text); font-size: 16px; font-weight: 700; padding: 4px 10px; -webkit-appearance: none; }
+.pdc-log-rep { width: 64px; min-height: 40px; border: 1.5px solid var(--border); border-radius: 8px; background: var(--bg); color: var(--text); font-size: 16px; font-weight: 700; padding: 4px 8px; text-align: center; -webkit-appearance: none; }
 .pdc-log-x { color: var(--muted); font-weight: 700; font-size: 0.9rem; }
 .pdc-add-set { width: 100%; background: none; border: 1.5px dashed var(--border); border-radius: 8px; padding: 8px; color: var(--muted); font-size: 0.82rem; font-weight: 700; cursor: pointer; margin-bottom: 8px; }
 /* Pyramide */
@@ -7832,6 +7968,14 @@ function ohSeancesAfficherHistorique() {
 .sp-award.ok .sp-award-nom { color: #06694f; }
 .sp-award.ok .sp-award-val { color: #06694f; }
 .mus-flash-award { margin-top: 6px; font-weight: 800; }
+/* iPhone : un champ sous 16 px fait zoomer l'écran à la saisie */
+#pdc-content select, #pdc-content input[id^="pdc-t"], input[style*="font-size:0."], select[style*="font-size:0."], textarea[style*="font-size:0."], input[style*="font-size: 0."], #oh-login-screen input { font-size: 16px !important; }
+/* Recherche d'aliment (B-11) */
+.rch-champ { background: #fff; border-radius: 14px; display: flex; align-items: center; gap: 0.5rem; padding: 0 4px 0 0.9rem; box-shadow: 0 2px 8px rgba(0,0,0,0.06); }
+.rch-champ input { border: none; outline: none; flex: 1; min-width: 0; min-height: 48px; font: 500 16px var(--font); color: #1a1d2e; background: transparent; -webkit-appearance: none; appearance: none; }
+.rch-champ input::-webkit-search-cancel-button { display: none; }
+.rch-champ button { flex: 0 0 44px; height: 44px; border: none; background: none; color: #4a5068; font-size: 1rem; cursor: pointer; }
+.rch-sug { background: #fff; border: none; border-radius: 22px; min-height: 44px; padding: 0 16px; margin: 4px; font: 600 0.92rem var(--font); color: #1a1d2e; cursor: pointer; }
 /* Aujourd'hui (B-05) */
 .auj-tete { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .auj-serie { font-size: 0.9rem; font-weight: 700; color: var(--text2); white-space: nowrap; }
