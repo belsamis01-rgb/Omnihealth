@@ -896,15 +896,25 @@ select.input-field {
 .water-glass-btn.empty { opacity: 0.25; }
 
 /* ══════════════════════════════
-   PAGE SUIVI
+   PAGE PROGRÈS
 ══════════════════════════════ */
-.chart-placeholder {
-  background: var(--bg);
-  border-radius: var(--radius-md);
-  height: 160px;
-  display: flex; align-items: center; justify-content: center;
-  color: var(--muted); font-size: 0.85rem;
-}
+.pr-titre { font-size: 1.05rem; font-weight: 800; color: var(--text); margin-bottom: 6px; }
+.pr-val { font-size: 2.4rem; font-weight: 800; color: var(--text); line-height: 1.1; font-variant-numeric: tabular-nums; }
+.pr-val span { font-size: 1.05rem; font-weight: 700; color: var(--text2); }
+.pr-txt { font-size: 0.95rem; color: var(--text2); line-height: 1.4; margin-top: 4px; }
+.pr-courbe { display: block; width: 100%; height: auto; margin-top: 8px; }
+.pr-courbe text { font: 600 13px var(--font); fill: var(--text2); }
+.pr-ligne { fill: none; stroke: var(--blue); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+.pr-pt { fill: var(--blue); }
+.pr-cible { stroke: var(--text2); stroke-width: 1.5; stroke-dasharray: 5 5; }
+.pr-leg { font-size: 0.85rem; color: var(--text2); display: flex; align-items: center; gap: 8px; }
+.pr-leg i { width: 22px; border-top: 2px dashed var(--text2); }
+.pr-rec { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 0; border-top: 1px solid var(--border); }
+.pr-titre + .pr-rec { border-top: 0; }
+.pr-rec div { min-width: 0; } .pr-rec b { display: block; font-size: 0.95rem; color: var(--text); overflow-wrap: anywhere; }
+.pr-rec div span { font-size: 0.82rem; color: var(--text2); }
+.pr-rec strong { font-size: 1.1rem; color: var(--text); white-space: nowrap; } .pr-rec strong span { font-size: 0.85rem; font-weight: 600; color: var(--text2); }
+.pr-plus summary { min-height: 44px; display: flex; align-items: center; font-weight: 700; font-size: 0.92rem; color: var(--text); cursor: pointer; border-top: 1px solid var(--border); }
 
 /* ══════════════════════════════
    PAGE DÉFIS
@@ -1624,27 +1634,16 @@ function ohInitWithSupabase() {
   <div class="page-container" style="padding-top:1rem" id="nutrition-content"></div>
 </div>
 
-<!-- ── PAGE SUIVI ── -->
-<div class="page" id="page-suivi" role="tabpanel">
-  <div class="oh-seg" role="group" aria-label="Rubrique de progrès"><button type="button" class="oh-seg-btn" data-seg="suivi" onclick="ohSwitchPage('suivi')">Suivi</button><button type="button" class="oh-seg-btn" data-seg="defis" onclick="ohSwitchPage('defis')">Défis</button></div>
+<!-- ── PAGE PROGRÈS (B-03) ── -->
+<div class="page" id="page-progres" role="tabpanel">
   <div class="page-header">
-    <div class="page-header-title">Suivi</div>
-    <div class="page-header-sub">Ta progression dans le temps</div>
+    <div class="page-header-title">Progrès</div>
+    <div class="page-header-sub">Ton poids, tes records et tes défis</div>
   </div>
-  <div class="page-container" style="padding-top:1rem" id="suivi-content">
-    <p style="text-align:center;color:var(--muted);padding:2rem 0;font-size:0.9rem">Chargement...</p>
-  </div>
-</div>
-
-<!-- ── PAGE DÉFIS ── -->
-<div class="page" id="page-defis" role="tabpanel">
-  <div class="oh-seg" role="group" aria-label="Rubrique de progrès"><button type="button" class="oh-seg-btn" data-seg="suivi" onclick="ohSwitchPage('suivi')">Suivi</button><button type="button" class="oh-seg-btn" data-seg="defis" onclick="ohSwitchPage('defis')">Défis</button></div>
-  <div class="page-header">
-    <div class="page-header-title">Défis 🎯</div>
-    <div class="page-header-sub" id="defis-week-label"></div>
-  </div>
-  <div class="page-container" style="padding-top:1rem" id="defis-content">
-    <p style="text-align:center;color:var(--muted);padding:2rem 0;font-size:0.9rem">Chargement...</p>
+  <div class="page-container" style="padding-top:1rem">
+    <div id="progres-poids"></div>
+    <div id="progres-records"></div>
+    <div id="defis-content"></div>
   </div>
 </div>
 
@@ -3061,6 +3060,9 @@ function ohProfilePushSoon() {
 // Point d'écriture unique du profil : horodate, enregistre, envoie au compte
 function ohProfileSave(p) {
   if (!p) return;
+  // B-03 : un poids modifié dans le profil ajoute un point à la courbe
+  var _pl = ohPoidsLog();
+  if (_pl.length && +p.poids > 0 && _pl[_pl.length - 1].v !== +p.poids) ohPoidsNote(+p.poids, musDateKey());
   p.updatedAt = new Date().toISOString();
   if (_ohUid && !p._uid) p._uid = _ohUid;
   try { localStorage.setItem('oh_profile', JSON.stringify(p)); } catch(e) {}
@@ -3424,8 +3426,7 @@ function ohTodayRender(mode) {
     // ── Streak ──
     var streak = 0;
     try {
-      var sData = JSON.parse(localStorage.getItem('oh_streak') || '{"current":0}');
-      streak = sData.current || 0;
+      streak = ohSerie();
     } catch(e) {}
 
     // ── IMC ──
@@ -3508,10 +3509,6 @@ function ohTodayRender(mode) {
 
     // ─── CARTE 2 : 4 métriques rapides ───
     var poidsActuel = (OH_profile && OH_profile.poids) ? OH_profile.poids : null;
-    try {
-      var poidsLog = JSON.parse(localStorage.getItem('oh_poids_log') || '[]');
-      if (poidsLog.length) poidsActuel = poidsLog[poidsLog.length-1].v;
-    } catch(e) {}
 
     function metricCard(icon, val, lbl, sub, color) {
       return '<div class="oh-metric-chip" style="border-top:3px solid ' + color + '">'
@@ -3956,24 +3953,112 @@ function ohShowDailyBalance() {
 }
 
 
-// ── MODULE SUIVI ──
-// ═══════════════════════════════════════════════
-// OMNIHEALTH — Module Suivi
-// ═══════════════════════════════════════════════
-function ohSuiviRender() {
-  var c = document.getElementById('suivi-content');
-  if (!c) return;
-  c.innerHTML = ''
-    + '<div class="card animate-in" style="margin-bottom:0.75rem">'
-    +   '<div class="section-title" style="margin-bottom:0.8rem">&#128202; &#201;volution du poids</div>'
-    +   '<div class="chart-placeholder">Graphique disponible apr&#232;s 3 pes&#233;es</div>'
-    + '</div>'
-    + '<div class="card animate-in">'
-    +   '<div class="section-title" style="margin-bottom:0.8rem">&#127885; M&#233;dailles</div>'
-    +   '<div style="text-align:center;color:var(--muted);font-size:0.85rem;padding:1rem">'
-    +     'Continue &#224; utiliser OmniHealth pour d&#233;bloquer tes premi&#232;res m&#233;dailles !'
-    +   '</div>'
-    + '</div>';
+// ── MODULE PROGRÈS (B-03) ──
+function ohProgresRender() { ohPoidsRender(); ohRecordsRender(); ohDefisRender(); }
+
+// Pesées : [{ d:'AAAA-MM-JJ', v:kg }], triées. Le poids actuel reste celui du profil.
+function ohPoidsLog() {
+  var a; try { a = JSON.parse(localStorage.getItem('oh_poids_log') || '[]'); } catch(e) { a = []; }
+  if (!Array.isArray(a)) return [];
+  return a.filter(function(x) { return x && /^\d{4}-\d{2}-\d{2}$/.test(x.d || '') && x.v >= 20 && x.v <= 300; })
+    .sort(function(x, y) { return x.d < y.d ? -1 : x.d > y.d ? 1 : 0; });
+}
+// Une seule pesée par jour : la dernière saisie remplace la précédente
+function ohPoidsNote(v, d) {
+  var a = ohPoidsLog().filter(function(x) { return x.d !== d; });
+  a.push({ d: d, v: v });
+  a.sort(function(x, y) { return x.d < y.d ? -1 : 1; });
+  try { localStorage.setItem('oh_poids_log', JSON.stringify(a)); } catch(e) {}
+  return a;
+}
+function ohPoidsFmt(v) { return (Math.round(v * 10) / 10).toFixed(1).replace('.', ',').replace(',0', ''); }
+function ohJourCourt(k) {
+  var M = ['janv.','févr.','mars','avr.','mai','juin','juil.','août','sept.','oct.','nov.','déc.'], p = k.split('-');
+  return (+p[2]) + ' ' + M[+p[1] - 1] + (p[0] !== musDateKey().slice(0, 4) ? ' ' + p[0] : '');
+}
+function ohPoidsAjout() {
+  var p = OH_profile || {};
+  ohMoiModal('Ajouter une pesée',
+    '<div style="padding:0.4rem 0 0.8rem">'
+    + _formRow('Poids (kg)', 'text', 'pp-poids', '', p.poids ? 'ex : ' + ohPoidsFmt(+p.poids) : 'ex : 80')
+    + _formRow('Date', 'date', 'pp-date', musDateKey(), '', '', musDateKey()) + '</div>',
+    function() {
+      var v = parseFloat(String(document.getElementById('pp-poids').value).replace(',', '.'));
+      var d = document.getElementById('pp-date').value || musDateKey();
+      if (!(v >= 20 && v <= 300)) { ohToast('Pesée non enregistrée : saisis un poids entre 20 et 300 kg'); return; }
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || d > musDateKey()) { ohToast('Pesée non enregistrée : la date est dans le futur'); return; }
+      v = Math.round(v * 10) / 10;
+      // Première pesée : le poids déjà déclaré dans le profil sert de point de départ
+      if (!ohPoidsLog().length && +p.poids >= 20 && +p.poids <= 300) {
+        var t = ohProfileTime(p), d0 = t ? musDateKey(new Date(t)) : '';
+        if (d0 && d0 < d) ohPoidsNote(+p.poids, d0);
+      }
+      var a = ohPoidsNote(v, d), der = a[a.length - 1];
+      if (der.v !== +p.poids) {
+        var up = {}; for (var k in p) up[k] = p[k];
+        up.poids = der.v;
+        if (up.taille > 0) up.imc = Math.round(der.v / Math.pow(up.taille / 100, 2) * 10) / 10;
+        up.nutGoal = ohRecalcNutGoal(up);
+        ohProfileSave(up);
+      }
+      ohPoidsRender();
+      ohToast('Pesée enregistrée ✓');
+    }, 'Enregistrer');
+  var i = document.getElementById('pp-poids'); if (i) { i.setAttribute('inputmode', 'decimal'); i.focus(); }
+}
+function ohPoidsCourbe(a, cible) {
+  var W = 320, H = 150, L = 8, R = 8, T = 22, B = 26, j = function(k) { var p = k.split('-'); return Date.UTC(+p[0], +p[1] - 1, +p[2]); };
+  var x0 = j(a[0].d), x1 = j(a[a.length - 1].d), vs = a.map(function(x) { return x.v; }); if (cible > 0) vs.push(cible);
+  var lo = Math.min.apply(null, vs), hi = Math.max.apply(null, vs), m = Math.max(1, (hi - lo) * 0.15); lo -= m; hi += m;
+  var X = function(k) { return L + 6 + (W - L - R - 12) * (x1 > x0 ? (j(k) - x0) / (x1 - x0) : 0.5); }, Y = function(v) { return T + (H - T - B) * (hi - v) / (hi - lo); };
+  var pts = a.map(function(x) { return X(x.d).toFixed(1) + ',' + Y(x.v).toFixed(1); }), der = a[a.length - 1], h;
+  h = '<svg class="pr-courbe" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Poids, de ' + ohPoidsFmt(a[0].v) + ' kg le ' + ohJourCourt(a[0].d) + ' à ' + ohPoidsFmt(der.v) + ' kg le ' + ohJourCourt(der.d) + '">';
+  if (cible > 0) h += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(cible).toFixed(1) + '" y2="' + Y(cible).toFixed(1) + '" class="pr-cible"/>';
+  h += '<polyline points="' + pts.join(' ') + '" class="pr-ligne"/>';
+  if (a.length <= 30) h += a.map(function(x) { return '<circle cx="' + X(x.d).toFixed(1) + '" cy="' + Y(x.v).toFixed(1) + '" r="3" class="pr-pt"/>'; }).join('');
+  h += '<circle cx="' + X(der.d).toFixed(1) + '" cy="' + Y(der.v).toFixed(1) + '" r="5" class="pr-pt"/>'
+    + '<text x="' + L + '" y="' + (H - 6) + '">' + ohJourCourt(a[0].d) + '</text><text x="' + (W - R) + '" y="' + (H - 6) + '" text-anchor="end">' + ohJourCourt(der.d) + '</text>';
+  return h + '</svg>' + (cible > 0 ? '<div class="pr-leg"><i></i>Ton objectif : ' + ohPoidsFmt(cible) + ' kg</div>' : '');
+}
+function ohPoidsRender() {
+  var c = document.getElementById('progres-poids'); if (!c) return;
+  var p = OH_profile || {}, a = ohPoidsLog(), v = +p.poids || 0, der = a[a.length - 1], h = '<div class="mus-card pr-card"><h2 class="pr-titre">Poids</h2>';
+  if (v > 0) h += '<div class="pr-val">' + ohPoidsFmt(v) + ' <span>kg</span></div>';
+  if (a.length > 1) {
+    // Tendance : par rapport à la pesée la plus proche d'il y a 30 jours, sinon la première
+    var lim = musAddDays(der.d, -30), ref = a[0];
+    for (var i = 0; i < a.length - 1; i++) if (a[i].d <= lim) ref = a[i];
+    var e = Math.round((der.v - ref.v) * 10) / 10;
+    h += '<p class="pr-txt">' + (Math.abs(e) < 0.3 ? 'Stable depuis le ' : (e < 0 ? '−' : '+') + ohPoidsFmt(Math.abs(e)) + ' kg depuis le ') + ohJourCourt(ref.d) + '</p>'
+      + ohPoidsCourbe(a, +p.poidsObjectif || 0);
+  } else h += '<p class="pr-txt">' + (a.length ? 'Ajoute une autre pesée pour voir ta courbe.' : 'Ajoute une pesée pour commencer ta courbe.') + '</p>';
+  c.innerHTML = h + '<button type="button" class="sp-btn" onclick="ohPoidsAjout()">Ajouter une pesée</button></div>';
+}
+
+// Records de force : meilleure charge réellement soulevée, par exercice
+function ohRecords() {
+  var out = [], best = null, hist = musPdcHist(), i, k;
+  for (i = 0; i < hist.length; i++) for (k = 0; k < hist[i].sets.length; k++) {
+    var kg = musNum(hist[i].sets[k].kg) || 0, r = musNum(hist[i].sets[k].reps) || 1;
+    if (kg > 0 && (!best || kg > best.kg || (kg === best.kg && r > best.reps))) best = { nom: 'Développé couché (Para DC)', kg: kg, reps: r, date: hist[i].date };
+  }
+  var vus = {}, ss = musLoadSessions(), mus = [];
+  for (i = 0; i < ss.length; i++) for (k = 0; k < ss[i].exos.length; k++) {
+    var e = ss[i].exos[k]; if (!e || !e.id || vus[e.id]) continue; vus[e.id] = 1;
+    var b = musBest(e.id), ex = musFindExo(e.id); if (b && b.kg > 0) mus.push({ nom: e.nom || (ex && ex.nom) || 'Exercice', kg: b.kg, reps: b.reps, date: b.date });
+  }
+  mus.sort(function(x, y) { return y.kg - x.kg; });
+  if (best) out.push(best);
+  return out.concat(mus);
+}
+function ohRecordsRender() {
+  var c = document.getElementById('progres-records'); if (!c) return;
+  var r = ohRecords(), ligne = function(x) {
+    return '<div class="pr-rec"><div><b>' + musEsc(x.nom) + '</b><span>' + (/^\d{4}-\d{2}-\d{2}$/.test(x.date || '') ? ohJourCourt(x.date) : '') + '</span></div><strong>' + musFmt(x.kg) + ' kg<span> × ' + musFmt(x.reps) + '</span></strong></div>';
+  };
+  c.innerHTML = '<div class="mus-card pr-card"><h2 class="pr-titre">Records de force</h2>' + (r.length
+    ? r.slice(0, 3).map(ligne).join('') + (r.length > 3 ? '<details class="pr-plus"><summary>Voir les ' + r.length + ' records</summary>' + r.slice(3).map(ligne).join('') + '</details>' : '')
+    : '<p class="pr-txt">Tes meilleures charges s\'afficheront ici après ta première séance.</p><button type="button" class="sp-btn" onclick="ohSwitchPage(\'entrainement\')">Aller à l\'entraînement</button>') + '</div>';
 }
 
 
@@ -4014,11 +4099,10 @@ function ohDefisRender() {
     var rawStreak = localStorage.getItem('oh_streak') || '{"current":0,"record":0}';
     var streak = {};
     try { streak = JSON.parse(rawStreak); } catch(e) { streak = {current:0, record:0}; }
-    if (!streak.current) streak.current = 0;
+    streak.current = ohSerie();
 
-    var lbl = document.getElementById('defis-week-label');
     var daysLeft = 7 - (now.getDay() || 7) + 1;
-    if (lbl) lbl.textContent = daysLeft + ' jour' + (daysLeft > 1 ? 's' : '') + ' restant' + (daysLeft > 1 ? 's' : '');
+    var restant = daysLeft + ' jour' + (daysLeft > 1 ? 's' : '') + ' restant' + (daysLeft > 1 ? 's' : '');
 
     // Streak dots
     var dotsHTML = '';
@@ -4045,13 +4129,13 @@ function ohDefisRender() {
       +   '<div class="streak-fire">&#128293;</div>'
       +   '<div>'
       +     '<div class="streak-num">' + streak.current + '</div>'
-      +     '<div class="streak-label">jours de suite</div>'
+      +     '<div class="streak-label">' + (streak.current > 1 ? 'jours' : 'jour') + ' de suite</div>'
       +   '</div>'
       +   '<div class="streak-week">' + dotsHTML + '</div>'
       + '</div>'
 
       + '<div class="defi-card animate-in">'
-      +   '<div class="defi-week-label">&#127919; D&#233;fi de la semaine</div>'
+      +   '<div class="defi-week-label">&#127919; D&#233;fi de la semaine &middot; ' + restant + '</div>'
       +   '<div class="defi-title">' + defi.title + '</div>'
       +   '<div class="defi-desc">' + defi.desc + '</div>'
       +   '<div class="progress-track" style="margin-bottom:0.4rem">'
@@ -4083,6 +4167,15 @@ function ohToggleDefi(wk, idx) {
   ohDefisRender();
 }
 
+// Série affichée partout : 0 si plus de 2 jours sans activité (même tolérance que la mise à jour)
+function ohSerie() {
+  try {
+    var x = JSON.parse(localStorage.getItem('oh_streak') || '{}') || {};
+    if (!(x.current > 0)) return 0;
+    if (x.lastActive && Math.round((new Date(ohTodayKey()) - new Date(x.lastActive)) / 86400000) > 2) return 0;
+    return x.current;
+  } catch(e) { return 0; }
+}
 // Streak qui pardonne — 1 jour manqué par semaine ne brise pas la série
 function ohUpdateStreakForgiving() {
   try {
@@ -4180,11 +4273,8 @@ function ohMoiRender() {
 
     // ── Poids actuel (dernier log ou profil) ──
     var poidsActuelMoi = parseFloat(p.poids) || null;
-    try {
-      var plMoi = JSON.parse(localStorage.getItem('oh_poids_log') || '[]');
-      if (plMoi.length) poidsActuelMoi = parseFloat(plMoi[plMoi.length-1].v);
-    } catch(e2) {}
-    var poidsDepart = parseFloat(p.poids) || poidsActuelMoi;
+    var plMoi = ohPoidsLog();
+    var poidsDepart = plMoi.length ? plMoi[0].v : poidsActuelMoi;
     var poidsCible  = parseFloat(p.poidsCible || p.poidsObjectif) || null;
     var delta = (poidsActuelMoi && poidsDepart) ? (poidsActuelMoi - poidsDepart).toFixed(1) : null;
     var deltaLabel = delta ? (delta > 0 ? '+' + delta + ' kg' : delta + ' kg') : '0,0 kg';
@@ -4224,7 +4314,7 @@ function ohMoiRender() {
 
     // ── Récap streak style Yazio ──
     var streakMoi = 0;
-    try { streakMoi = (JSON.parse(localStorage.getItem('oh_streak') || '{"current":0}')).current || 0; } catch(e3) {}
+    try { streakMoi = ohSerie(); } catch(e3) {}
     var kcalRestMoi = 0;
     try {
       var totMoi = ohTodayTotals();
@@ -4234,7 +4324,7 @@ function ohMoiRender() {
     var recapHTML = '<div style="background:#fff;border-radius:20px;padding:0;overflow:hidden;margin-bottom:0.75rem;box-shadow:0 2px 8px rgba(0,0,0,0.06)">'
       + '<div style="padding:0.9rem 1.2rem 0.5rem;font-size:0.7rem;font-weight:700;color:#9098b1;text-transform:uppercase;letter-spacing:0.06em;display:flex;justify-content:space-between;align-items:center">'
       + '<span>Récap</span>'
-      + '<button onclick="ohSwitchPage(\'suivi\')" type="button" style="font-size:0.78rem;color:#00c896;font-weight:700;background:none;border:none;cursor:pointer">Analyse →</button>'
+      + '<button onclick="ohSwitchPage(\'progres\')" type="button" style="font-size:0.78rem;color:#00c896;font-weight:700;background:none;border:none;cursor:pointer">Analyse →</button>'
       + '</div>'
       + '<div style="border:1.5px solid #f0f2f5;border-radius:12px;margin:0 1rem;padding:0.85rem;margin-bottom:0.7rem;display:flex;justify-content:space-between;align-items:center">'
       + '<div><div style="font-size:1.6rem;font-weight:900;color:#1a1d2e">' + streakMoi + ' jour' + (streakMoi > 1 ? 's' : '') + '</div>'
@@ -4813,11 +4903,12 @@ function ohAddFoodItem()      {}
 
 // ── NAVIGATION & INIT ──
 // ── NAVIGATION PRINCIPALE ──
-// B-01 : 5 onglets. Entraînement = Musculation ou Para DC ; Progrès = Suivi ou Défis.
-// Le dernier choix de chaque onglet est retenu (clés oh_tab_entrainement / oh_tab_progres).
-var OH_TAB_OF = { today:'today', nutrition:'nutrition', muscu:'entrainement', paradc:'entrainement', suivi:'progres', defis:'progres', moi:'moi', seances:'entrainement' };
-var OH_TAB_DEF = { entrainement:'muscu', progres:'suivi' };
+// B-01 : 5 onglets. Entraînement = Musculation ou Para DC, dernier choix retenu (clé oh_tab_entrainement).
+// B-03 : Progrès est une page unique ; « suivi » et « defis » y renvoient.
+var OH_TAB_OF = { today:'today', nutrition:'nutrition', muscu:'entrainement', paradc:'entrainement', progres:'progres', moi:'moi', seances:'entrainement' };
+var OH_TAB_DEF = { entrainement:'muscu' };
 function ohSwitchPage(id) {
+  if (id === 'suivi' || id === 'defis') id = 'progres';
   if (OH_TAB_DEF[id]) {
     var mem = ''; try { mem = localStorage.getItem('oh_tab_' + id) || ''; } catch(e) {}
     id = (OH_TAB_OF[mem] === id) ? mem : OH_TAB_DEF[id];
@@ -4842,7 +4933,7 @@ function ohSwitchPage(id) {
     segs[k].setAttribute('aria-pressed', son ? 'true' : 'false');
   }
   window.scrollTo(0, 0);
-  var renders = { today: ohTodayRender, nutrition: ohNutritionRender, suivi: ohSuiviRender, defis: ohDefisRender, moi: ohMoiRender, paradc: ohParaDCRender, muscu: ohMuscuRender, seances: ohSeancesRender };
+  var renders = { today: ohTodayRender, nutrition: ohNutritionRender, progres: ohProgresRender, moi: ohMoiRender, paradc: ohParaDCRender, muscu: ohMuscuRender, seances: ohSeancesRender };
   if (renders[id]) setTimeout(renders[id], 30);
 }
 function ohNutritionRender() { ohTodayRender('nutrition'); }
@@ -5058,7 +5149,7 @@ function pdcBuildHTML() {
     '<button class="pdc-tab'+(  _pdcState.tab==='est'  ?' active':'')+'" data-pdc-tab="est">🎯 1RM</button>' +
     '<button class="pdc-tab'+( _pdcState.tab==='work' ?' active':'')+'" data-pdc-tab="work">💪 Charges</button>' +
     '<button class="pdc-tab'+(  _pdcState.tab==='dots' ?' active':'')+'" data-pdc-tab="dots">pDOTS</button>' +
-    '<button class="pdc-tab'+(  _pdcState.tab==='suivi'?' active':'')+'" data-pdc-tab="suivi">📅 Suivi</button>' +
+    '<button class="pdc-tab'+(  _pdcState.tab==='suivi'?' active':'')+'" data-pdc-tab="suivi">📅 Historique</button>' +
     '<button class="pdc-tab'+(  _pdcState.tab==='hist' ?' active':'')+'" data-pdc-tab="hist">📋 Journal</button>' +
     '</div></div>' +
     '<div class="pdc-panel'+( _pdcState.tab==='est'  ?' active':'')+'" id="pdcp-est">'+pdcPanelEst()+'</div>' +
@@ -5170,8 +5261,14 @@ function pdcPanelDots() {
 }
 
 // ─── Panel Suivi ───
+// Calendrier : jours cochés à la main + jours des séances du Journal
+function pdcJours() {
+  var s=pdcLoadSeances(), h=musPdcHist();
+  for(var i=0;i<h.length;i++) if(!s[h[i].date]) s[h[i].date]='done';
+  return s;
+}
 function pdcPanelSuivi() {
-  var seances=pdcLoadSeances();
+  var seances=pdcJours();
   var today=pdcTodayKey();
   // streak
   var streak=0,maxStreak=0,cur=0;
@@ -5195,7 +5292,7 @@ function pdcPanelSuivi() {
   var fail=monthKeys.filter(function(k){return seances[k]==='fail';}).length;
   var h='<div class="pdc-streak"><div class="pdc-streak-ico">🔥</div><div><div class="pdc-streak-num">'+streak+'</div><div class="pdc-streak-sub">'+(streak===1?'jour consécutif':'jours consécutifs')+' d\'entraînement</div></div></div>';
   h+='<div class="pdc-stats-row">';
-  h+='<div class="pdc-stat"><div class="pdc-stat-val">'+(done+fail)+'</div><div class="pdc-stat-lbl">Séances ce mois</div></div>';
+  h+='<div class="pdc-stat"><div class="pdc-stat-val">'+(done+fail)+'</div><div class="pdc-stat-lbl">Jours d\'entraînement ce mois</div></div>';
   h+='<div class="pdc-stat"><div class="pdc-stat-val">'+((done+fail)>0?Math.round(done/(done+fail)*100)+'%':'—')+'</div><div class="pdc-stat-lbl">Taux réussite</div></div>';
   h+='<div class="pdc-stat"><div class="pdc-stat-val">'+(maxStreak||'—')+'</div><div class="pdc-stat-lbl">Meilleure série</div></div>';
   h+='</div>';
@@ -5349,14 +5446,14 @@ function pdcBindAll() {
   pdcBuildTeam();
   pdcRenderDotsCalc();
 
-  // Suivi
+  // Historique (calendrier)
   var dots=document.querySelectorAll('[data-pdc-day]');
   for(var i=0;i<dots.length;i++){
     (function(dot){
       dot.addEventListener('click',function(){
         var key=dot.getAttribute('data-pdc-day');
         var s=pdcLoadSeances();
-        var cur=s[key]||'';
+        var cur=pdcJours()[key]||'';
         var next=cur===''?'done':cur==='done'?'fail':cur==='fail'?'rest':'';
         if(next==='') delete s[key]; else s[key]=next;
         pdcSaveSeances(s);
