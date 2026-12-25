@@ -1528,6 +1528,16 @@ function ohInitWithSupabase() {
       </div>
     </div>
 
+    <!-- A-07 : barre max au développé couché, facultative -->
+    <div class="input-group" style="margin-top:0.75rem">
+      <label class="input-label" for="ob-barre-max">Ta barre max au développé couché (facultatif)</label>
+      <div style="display:flex;align-items:center;gap:0.5rem">
+        <input class="input-field" type="number" id="ob-barre-max" placeholder="ex : 130" inputmode="decimal" min="0" max="400" step="0.5" style="flex:1;min-height:44px">
+        <span style="font-size:0.82rem;color:var(--muted);font-weight:600;flex-shrink:0">kg</span>
+      </div>
+      <p style="font-size:0.82rem;color:var(--muted);margin:0.35rem 0 0;line-height:1.4">Utilisée par Para DC pour tes charges et ton score. Tu pourras la changer dans Moi.</p>
+    </div>
+
     <div class="ob-nav">
       <button class="ob-btn-back" onclick="ohBack()" type="button">← Retour</button>
       <button class="ob-btn-next" onclick="ohCompleteOnboarding()" type="button">Terminer ✓</button>
@@ -2982,25 +2992,113 @@ var OH_ONBOARDING_STEPS = [
 ];
 var OH_currentStep = 0;
 
-// ── INIT ──
-function ohOnboardingInit() {
-  const stored = localStorage.getItem('oh_profile');
-  if (stored) {
-    try {
-      OH_profile = JSON.parse(stored);
-      if (OH_profile && OH_profile.done) {
-        ohHideOnboarding();
-        ohApplyProfile();
-        return;
-      }
-    } catch(e) {}
+// ── A-07 : profil sauvegardé dans le compte ──
+// Le profil reste dans localStorage (clé oh_profile) ; une copie est gardée
+// dans le compte Supabase (user_metadata.oh_profile) pour le retrouver sur
+// un autre appareil. La barre max n'est jamais perdue lors d'une fusion.
+var _ohUid = null;
+var _ohProfPushTimer = null;
+
+function ohProfileReadLocal() {
+  try { return JSON.parse(localStorage.getItem('oh_profile') || 'null'); } catch(e) { return null; }
+}
+function ohProfileTime(p) {
+  if (!p) return 0;
+  return Date.parse(p.updatedAt || p.createdAt || '') || 0;
+}
+// Fusion pure (testable) : renvoie { profile, push, changedLocal }
+function ohProfileMerge(local, remote, uid) {
+  if (local && local._uid && uid && local._uid !== uid) local = null; // profil d'un autre compte
+  var lOk = !!(local && local.done), rOk = !!(remote && remote.done);
+  var out, k;
+  if (!lOk && !rOk) {
+    out = local || null;
+    if (out && !(out.barreMax > 0) && remote && remote.barreMax > 0) { out = JSON.parse(JSON.stringify(out)); out.barreMax = remote.barreMax; }
+    return { profile: out, push: false, changedLocal: out !== local };
   }
-  ohShowOnboarding();
+  if (lOk && !rOk) return { profile: local, push: true, changedLocal: false };
+  if (!lOk && rOk) {
+    out = JSON.parse(JSON.stringify(remote));
+    return { profile: out, push: false, changedLocal: true };
+  }
+  var localWins = ohProfileTime(local) >= ohProfileTime(remote);
+  var win = localWins ? local : remote, other = localWins ? remote : local;
+  out = {};
+  for (k in win) out[k] = win[k];
+  if (!(out.barreMax > 0) && other.barreMax > 0) out.barreMax = other.barreMax;
+  var same = JSON.stringify(out) === JSON.stringify(remote);
+  return { profile: out, push: !same, changedLocal: JSON.stringify(out) !== JSON.stringify(local) };
+}
+function ohProfileFetchRemote() {
+  if (!_ohSupa) return Promise.resolve({ uid: null, remote: null, ok: false });
+  var req = _ohSupa.auth.getUser().then(function(r) {
+    var u = r && r.data && r.data.user;
+    if (!u) return { uid: null, remote: null, ok: false };
+    _ohUid = u.id;
+    var m = u.user_metadata || {};
+    return { uid: u.id, remote: m.oh_profile || null, ok: true };
+  }).catch(function() { return { uid: null, remote: null, ok: false }; });
+  var timeout = new Promise(function(res) { setTimeout(function() { res({ uid: null, remote: null, ok: false }); }, 6000); });
+  return Promise.race([req, timeout]);
+}
+function ohProfilePush() {
+  if (!_ohSupa || !_ohUid) return Promise.resolve(false);
+  var p = ohProfileReadLocal();
+  if (!p || !p.done) return Promise.resolve(false);
+  if (!p._uid) { p._uid = _ohUid; try { localStorage.setItem('oh_profile', JSON.stringify(p)); } catch(e) {} }
+  return _ohSupa.auth.updateUser({ data: { oh_profile: p } })
+    .then(function(r) { return !(r && r.error); })
+    .catch(function() { return false; });
+}
+function ohProfilePushSoon() {
+  if (_ohProfPushTimer) clearTimeout(_ohProfPushTimer);
+  _ohProfPushTimer = setTimeout(function() { _ohProfPushTimer = null; ohProfilePush(); }, 800);
+}
+// Point d'écriture unique du profil : horodate, enregistre, envoie au compte
+function ohProfileSave(p) {
+  if (!p) return;
+  p.updatedAt = new Date().toISOString();
+  if (_ohUid && !p._uid) p._uid = _ohUid;
+  try { localStorage.setItem('oh_profile', JSON.stringify(p)); } catch(e) {}
+  OH_profile = p;
+  if (p.done) ohProfilePushSoon();
+}
+
+// ── INIT ──
+var _ohInitSeq = 0;
+function ohOnboardingInit() {
+  var seq = ++_ohInitSeq;
+  var local = ohProfileReadLocal();
+  OH_profile = local;
+  var shown = false;
+  if (local && local.done) { ohHideOnboarding(); ohApplyProfile(); shown = true; }
+  if (!_ohSupa) { if (!shown) ohShowOnboarding(); return; }
+  ohProfileFetchRemote().then(function(res) {
+    if (seq !== _ohInitSeq) return; // un appel plus récent a pris le relais
+    if (!res.ok) { if (!shown) ohShowOnboarding(); return; }
+    var cur = ohProfileReadLocal();
+    var m = ohProfileMerge(cur, res.remote, res.uid);
+    if (m.changedLocal && m.profile) {
+      try { localStorage.setItem('oh_profile', JSON.stringify(m.profile)); } catch(e) {}
+    }
+    OH_profile = m.profile;
+    if (OH_profile && OH_profile.done) {
+      if (!shown || m.changedLocal) { ohHideOnboarding(); ohApplyProfile(); }
+      if (m.changedLocal && document.getElementById('pdc-content')) { try { ohParaDCRender(); } catch(e) {} }
+    } else {
+      ohShowOnboarding(); // aucun profil pour ce compte (ou profil d'un autre compte écarté)
+    }
+    if (m.push) ohProfilePush();
+  });
 }
 
 function ohShowOnboarding() {
   const overlay = document.getElementById('onboarding-overlay');
+  // Questionnaire déjà en cours : ne pas le renvoyer à la première étape
+  if (overlay && overlay.style.display === 'flex' && OH_currentStep > 0) return;
   if (overlay) overlay.style.display = 'flex';
+  var bm = document.getElementById('ob-barre-max');
+  if (bm && OH_profile && OH_profile.barreMax > 0 && !bm.value) bm.value = OH_profile.barreMax;
   ohGoToStep(0);
 }
 
@@ -3095,6 +3193,10 @@ function ohSaveCurrentStep() {
       OH_profile.objectif = objectifBtn ? objectifBtn.dataset.val : 'equilibre';
       var poidsObjEl = document.getElementById('ob-poids-objectif');
       OH_profile.poidsObjectif = (poidsObjEl && poidsObjEl.value) ? parseFloat(poidsObjEl.value) : null;
+      var barreEl = document.getElementById('ob-barre-max');
+      var barreVal = barreEl ? parseFloat(String(barreEl.value).replace(',', '.')) : NaN;
+      if (barreVal > 0 && barreVal <= 400) OH_profile.barreMax = barreVal;
+      else if (!(OH_profile.barreMax > 0)) OH_profile.barreMax = null;
       break;
   }
   localStorage.setItem('oh_profile', JSON.stringify(OH_profile));
@@ -3134,10 +3236,10 @@ function ohCompleteOnboarding() {
   ohSaveCurrentStep();
   if (!OH_profile) OH_profile = {};
   OH_profile.done      = true;
-  OH_profile.createdAt = new Date().toISOString();
+  OH_profile.createdAt = OH_profile.createdAt || new Date().toISOString();
   // Calcul objectifs nutritionnels depuis le profil
   OH_profile.nutGoal = ohCalcNutGoal();
-  localStorage.setItem('oh_profile', JSON.stringify(OH_profile));
+  ohProfileSave(OH_profile);
   // Animation badge
   ohShowCompletionBadge();
 }
@@ -4321,7 +4423,7 @@ function ohEditProfile() {
     updated.barreMax = barreMaxVal > 0 ? barreMaxVal : (p.barreMax || null);
     updated.nutGoal  = ohRecalcNutGoal(updated);
 
-    localStorage.setItem('oh_profile', JSON.stringify(updated));
+    ohProfileSave(updated);
     // Recharger la variable globale
     try { OH_profile = JSON.parse(localStorage.getItem('oh_profile')); } catch(e) {}
     ohMoiRender();
@@ -4388,7 +4490,7 @@ function ohEditObjectif() {
     updated.poidsObjectif = poidsObjVal;
     updated.nutGoal       = ohRecalcNutGoal(updated);
 
-    localStorage.setItem('oh_profile', JSON.stringify(updated));
+    ohProfileSave(updated);
     try { OH_profile = JSON.parse(localStorage.getItem('oh_profile')); } catch(e) {}
     ohMoiRender();
     if (typeof ohMuscuRender === 'function') { try { ohMuscuRender(); } catch(e2) {} }
@@ -4454,7 +4556,13 @@ function ohResetApp() {
       for (var i = 0; i < keys.length; i++) {
         if (keys[i].indexOf('oh_') === 0) localStorage.removeItem(keys[i]);
       }
-      location.reload();
+      // A-07 : sans cela, le profil du compte reviendrait au rechargement
+      var _done = false;
+      function _reload() { if (!_done) { _done = true; location.reload(); } }
+      if (_ohSupa && _ohUid) {
+        _ohSupa.auth.updateUser({ data: { oh_profile: null } }).then(_reload, _reload);
+        setTimeout(_reload, 4000);
+      } else { _reload(); }
     },
     'Tout supprimer'
   );
