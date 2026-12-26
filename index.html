@@ -6468,25 +6468,64 @@ function ohFoodKeepOnline(food) {
 var OH_OFF_SEARCH = 'https://search.openfoodfacts.org/search?langs=fr&page_size=100&fields=code,product_name_fr,product_name,generic_name_fr,brands,quantity,unique_scans_n,nutriments&q=';
 function ohMarqueTxt(b) { return ohFoodCleanName(String(b == null ? '' : b).replace(/^[a-z]{2}:/, '').replace(/-/g, ' ')); }
 function ohMarqueListe(b) { return Array.isArray(b) ? b : b ? String(b).split(',') : []; }
-// Marque citée dans la recherche : { nom, valeurs } ou null
+// ── B-14 : mots commencés, fautes de frappe, ordre libre ──
+var OH_MOTS_VIDES = { la:1, le:1, les:1, l:1, de:1, du:1, des:1, d:1, au:1, aux:1, a:1, et:1, en:1, un:1, une:1, the:1 };
+function ohMots(q) { return ohFoodNorm(q).split(' ').filter(Boolean); }
+function ohMotsUtiles(q) { var t = ohMots(q), u = t.filter(function(x) { return !OH_MOTS_VIDES[x]; }); return u.length ? u : t; }
+// Une seule lettre de différence (ajoutée, oubliée, remplacée ou inversée)
+function ohPresque(a, b) {
+  if (a === b) return true;
+  if (a.length < 5 || b.length < 5 || Math.abs(a.length - b.length) > 1) return false;
+  var i = 0; while (i < a.length && a.charAt(i) === b.charAt(i)) i++;
+  var x = a.slice(i), y = b.slice(i);
+  return x.slice(1) === y || x === y.slice(1) || x.slice(1) === y.slice(1) || (x.charAt(0) === y.charAt(1) && x.charAt(1) === y.charAt(0) && x.slice(2) === y.slice(2));
+}
+function ohMotDans(mot, liste, flou) {
+  var m = mot.length > 4 ? mot.replace(/[sx]$/, '') : mot;
+  for (var i = 0; i < liste.length; i++) if (liste[i].indexOf(m) === 0 || (flou && ohPresque(mot, liste[i]))) return true;
+  return false;
+}
+// Tous les mots cherchés doivent apparaître dans la fiche
+function ohMotsTous(mots, texte) {
+  var l = ohFoodNorm(texte).split(' ');
+  return mots.every(function(m) { return ohMotDans(m, l, true); });
+}
+function ohReq(mots, flou) { // mot exact ou début de mot ; en secours, une faute par mot
+  return mots.map(function(m) { return m.length < 3 ? m : flou && m.length > 4 ? '(' + m + '* OR ' + m + '~1)' : '(' + m + ' OR ' + m + '*)'; }).join(' ');
+}
+// Marque citée dans la recherche : { nom, valeurs, reste } ou null
 function ohMarqueTrouve(q, hits) {
-  var t = ' ' + ohFoodNorm(q) + ' ', m = {}, nb = {}, tot = 0, best = null, k;
+  var t = ohMotsUtiles(q), m = {}, tot = 0, best = null, k;
   hits.forEach(function(p) {
     var l = ohMarqueListe(p && p.brands), vu = {}; if (l.length) tot++;
     l.forEach(function(b) {
-      var n = ohFoodNorm(ohMarqueTxt(b)); if (n.length < 2 || t.indexOf(' ' + n + ' ') === -1) return;
-      (m[n] = m[n] || {})[b] = 1; if (!vu[n]) { vu[n] = 1; nb[n] = (nb[n] || 0) + 1; }
+      var n = ohFoodNorm(ohMarqueTxt(b)); if (n.length < 2) return;
+      if (!m[n]) {
+        var bm = ohMotsUtiles(n), pris = {}, flou = 0, ok = bm.every(function(w) {
+          for (var i = 0; i < t.length; i++) if (!pris[i] && ohPresque(t[i], w)) { pris[i] = 1; if (t[i] !== w) flou = 1; return true; }
+          return false;
+        });
+        m[n] = { ok: ok, v: {}, n: 0, poids: bm.join('').length * 2 - flou * 3, reste: t.filter(function(x, i) { return !pris[i]; }) };
+      }
+      m[n].v[b] = 1; if (!vu[n]) { vu[n] = 1; m[n].n++; }
     });
   });
   // Un mot courant (« riz », « skyr ») sert parfois de marque sur quelques fiches : on l'ignore
-  for (k in m) if (nb[k] / tot >= 0.1 && (t.trim() !== k || nb[k] >= 3) && (!best || k.length > best.length)) best = k;
-  return best ? { nom: best, valeurs: Object.keys(m[best]).slice(0, 8), reste: t.replace(' ' + best + ' ', ' ').trim() } : null;
+  for (k in m) if (m[k].ok && m[k].n / tot >= 0.1 && (m[k].reste.length || m[k].n >= 3)
+    && (!best || m[k].poids > m[best].poids || (m[k].poids === m[best].poids && m[k].n > m[best].n))) best = k;
+  if (!best) return null;
+  var val = []; for (k in m) if (m[k].ok && ohPresque(ohMotsUtiles(k).join(''), ohMotsUtiles(best).join(''))) val = val.concat(Object.keys(m[k].v));
+  return { nom: best, valeurs: val.slice(0, 10), reste: m[best].reste };
 }
-function ohMarqueQuery(m) {
-  return (m.reste ? m.reste + ' ' : '') + 'brands:(' + m.valeurs.map(function(v) { return '"' + v.replace(/["\\]/g, ' ') + '"'; }).join(' OR ') + ')';
+function ohMarqueQuery(m, flou) {
+  return (m.reste.length ? ohReq(m.reste, flou) + ' ' : '') + 'brands:(' + m.valeurs.map(function(v) { return '"' + v.replace(/["\\]/g, ' ') + '"'; }).join(' OR ') + ')';
 }
 // Fiche produit → aliment, avec un nom parlant
-function ohFoodFromSearch(p, marque) {
+function ohCoupe(t, n) { // coupe entre deux mots
+  t = t.trim(); if (t.length <= n) return t;
+  return t.slice(0, n + 1).replace(/\s+\S*$/, '').replace(/[\s,;:*(\/-]+$/, '').replace(/\s+(de|du|des|la|le|les|au|aux|à|et|en|un|une|avec|sans|sur|d|l)$/i, '') || t.slice(0, n);
+}
+function ohFoodFromSearch(p, marque, mots) {
   if (!p) return null;
   var nom = String(p.product_name_fr || p.product_name || ''), gen = String(p.generic_name_fr || ''), l = ohMarqueListe(p.brands).map(ohMarqueTxt).filter(Boolean), b = '', i;
   for (i = 0; i < l.length; i++) if (marque && ohFoodNorm(l[i]) === marque) { b = l[i]; break; }
@@ -6495,15 +6534,19 @@ function ohFoodFromSearch(p, marque) {
   var nn = ohFoodNorm(nom);
   if ((!nn || nn === ohFoodNorm(b) || nn === marque) && gen && gen.indexOf('\ufffd') === -1) nom = gen; // fiche nommée seulement par sa marque
   if (nom.indexOf('\ufffd') !== -1) return null;
+  if (gen.indexOf('\ufffd') !== -1) gen = '';
+  if (mots && mots.length && gen && !ohMotsTous(mots, nom + ' ' + b) && ohMotsTous(mots, nom + ' ' + gen + ' ' + b)) nom = ohCoupe(gen, 38) + ' (' + ohCoupe(nom, 24) + ')';
   nom = nom.trim(); nom = nom.charAt(0).toUpperCase() + nom.slice(1);
-  return ohFoodFromOFF({ product_name_fr: nom, brands: b.replace(/,/g, ' '), nutriments: p.nutriments });
+  var f = ohFoodFromOFF({ product_name_fr: nom, brands: b.replace(/,/g, ' '), nutriments: p.nutriments });
+  if (f) f._s = nom + ' ' + gen + ' ' + b; // texte complet, pour filtrer pendant la frappe
+  return f;
 }
-function ohOnlineListe(q, hits, marque, strict) {
-  var toks = ohFoodTokens(q), out = [], vus = {};
+function ohOnlineListe(hits, marque, mots) {
+  var out = [], vus = {};
   hits.forEach(function(p) {
-    var f = ohFoodFromSearch(p, marque); if (!f) return;
+    var f = ohFoodFromSearch(p, marque, mots); if (!f) return;
     var h = ohFoodNorm(f.n);
-    if (strict) for (var i = 0; i < toks.length; i++) if (h.indexOf(toks[i]) === -1) return;
+    if (mots.length && !ohMotsTous(mots, f.n)) return;
     if (vus[h]) { // même nom : on garde la seconde fiche seulement si elle est vraiment différente
       if (vus[h].some(function(k) { return Math.abs(k - f.kcal) <= Math.max(8, k * 0.06); })) return;
       var qt = ohFoodCleanName(p.quantity).slice(0, 14); if (!qt) return;
@@ -6524,21 +6567,54 @@ function ohOnlineFetch(url, ctrl) {
     .then(function(j) { return (j && Array.isArray(j.hits)) ? j.hits : []; });
 }
 function ohOnlineChercher(q, ctrl) {
-  var qn = ohFoodNorm(q), pop = '&sort_by=-unique_scans_n';
-  return ohOnlineFetch(OH_OFF_SEARCH + encodeURIComponent(qn), ctrl).then(function(a) {
-    if (!a.length) return [];
-    var m = ohMarqueTrouve(qn, a);
-    return ohOnlineFetch(OH_OFF_SEARCH + encodeURIComponent(m ? ohMarqueQuery(m) : qn) + pop, ctrl).then(function(b) {
-      b = ohOnlineTri(b);
-      var l = m ? ohOnlineListe(qn, b, m.nom, false) : ohOnlineListe(qn, b, '', true);
+  var mots = ohMotsUtiles(q), pop = '&sort_by=-unique_scans_n', G = function(x, tri) { return ohOnlineFetch(OH_OFF_SEARCH + encodeURIComponent(x) + (tri ? pop : ''), ctrl); };
+  // 1) la recherche telle quelle, puis avec une faute tolérée par mot
+  return G(ohReq(mots, false)).then(function(a) { return a.length ? a : G(ohReq(mots, true)); }).then(function(a) {
+    var m = ohMarqueTrouve(q, a);
+    // Rien ensemble : la marque est peut-être un seul des mots
+    if (m || a.length || mots.length < 2) return { a: a, m: m };
+    var i = 0;
+    return (function suite() {
+      if (i >= Math.min(mots.length, 3)) return Promise.resolve({ a: a, m: null });
+      var seul = mots[i++];
+      return G(ohReq([seul], true)).then(function(h) { var r = ohMarqueTrouve(q, h); return r ? { a: [], m: r } : suite(); });
+    })();
+  }).then(function(r) {
+    var m = r.m, nom = m ? m.nom : '', reste = m ? m.reste : mots;
+    if (!m && !r.a.length) return [];
+    // 2) produits de la marque contenant les autres mots, les plus scannés d'abord
+    return G(m ? ohMarqueQuery(m, false) : ohReq(mots, false), true).then(function(b) { return b.length ? b : G(m ? ohMarqueQuery(m, true) : ohReq(mots, true), true); }).then(function(b) {
+      var l = ohOnlineListe(ohOnlineTri(b), nom, reste);
       if (l.length < 8) { // complète avec la première passe, sans répéter
         var deja = {}; l.forEach(function(f) { deja[f.n] = 1; });
-        l = l.concat(ohOnlineListe(qn, a, m ? m.nom : '', true).filter(function(f) { return !deja[f.n]; }));
+        l = l.concat(ohOnlineListe(ohOnlineTri(r.a), nom, mots).filter(function(f) { return !deja[f.n]; }));
       }
-      return l;
+      if (m) return l;
+      // Sans marque : l'expression exacte d'abord (« riz au lait » avant « poulet au lait et riz »)
+      var ex = ' ' + ohFoodNorm(q), a1 = [], a2 = [];
+      l.forEach(function(f) { ((' ' + ohFoodNorm(f.n)).indexOf(ex) !== -1 ? a1 : a2).push(f); });
+      return a1.concat(a2);
     });
   });
 }
+// Mots les plus fréquents dans les résultats (chocolat, vanille…), pour affiner d'un seul appui
+var OH_MOTS_BANALS = {}; ('saveur saveurs gout arome aromes aromatise aromatisee sucre sucree sucres ajoute sans avec dessert desserts lacte lactee specialite laitiere petit petits petite pot pots lot pack maxi recette original originale produit qualite source base pour dans sur par plus moins tres notre votre and with from gram grammes facon type morceaux issu issue france francais francaise entier teneur reduite reduit matiere grasse conservation parts pieces portions boite sachet bouteille format familial gamme').split(' ').forEach(function(m) { OH_MOTS_BANALS[m] = 1; });
+function ohMotsProposes(foods, q) {
+  var c = {}, cherche = ohMots(q), out = [], k;
+  foods.forEach(function(f) {
+    var vu = {}, nom = f.n.split(' — ')[0], marque = ohMots(f.n.split(' — ')[1] || '');
+    nom.split(/[^A-Za-zÀ-ÖØ-öø-ÿŒœ]+/).forEach(function(w) {
+      var n = ohFoodNorm(w), r = n.length > 4 ? n.replace(/[sx]$/, '') : n;
+      if ((n.length < 4 && !/^(bio|the|riz|noix|ble)$/.test(n)) || n.indexOf(' ') !== -1 || OH_MOTS_VIDES[n] && n !== 'the' || OH_MOTS_BANALS[n] || OH_MOTS_BANALS[r] || vu[r]) return;
+      if (n === 'the' && w.indexOf('é') === -1) return;
+      if (ohMotDans(n, marque, true) || cherche.some(function(x) { return r.indexOf(x.length > 4 ? x.replace(/[sx]$/, '') : x) === 0 || ohPresque(x, n); })) return;
+      vu[r] = 1; c[r] = c[r] || { n: 0, f: {} }; c[r].n++; c[r].f[w.toLowerCase()] = (c[r].f[w.toLowerCase()] || 0) + 1;
+    });
+  });
+  for (k in c) if (c[k].n >= 3 && c[k].n < foods.length * 0.85) out.push({ n: c[k].n, t: Object.keys(c[k].f).sort(function(a, b) { return c[k].f[b] - c[k].f[a]; })[0] });
+  return out.sort(function(a, b) { return b.n - a.n; }).slice(0, 8).map(function(x) { return x.t.charAt(0).toUpperCase() + x.t.slice(1); });
+}
+function ohMotAjoute(m) { ohJournalPick((_ohJournalSearch.trim() + ' ' + m.toLowerCase()).trim()); var c = document.getElementById('oh-journal-content'); if (c) c.scrollTop = 0; }
 function ohOnlineDraw() { var el = document.getElementById('oh-search-online'); if (el) el.innerHTML = ohFoodOnlineBlock(); }
 // Attend la fin de la frappe : pas de requête à chaque lettre
 function ohOnlineSoon() {
@@ -6549,6 +6625,9 @@ function ohOnlineSoon() {
   o.q = q; o.names = []; o.n = 20;
   if (q.length < 3) { o.status = 'idle'; ohOnlineDraw(); return; }
   if (o.cache[q]) { o.names = o.cache[q]; o.status = 'done'; ohOnlineDraw(); return; }
+  // Déjà cherché plus court (« la laitière ») : on filtre tout de suite, le serveur complète ensuite
+  var base = ''; for (var k in o.cache) if (q.indexOf(k + ' ') === 0 && k.length > base.length) base = k;
+  if (base) { var plus = ohMotsUtiles(q.slice(base.length)); o.names = o.cache[base].filter(function(n) { var f = _ohOnlineMap[n]; return f && ohMotsTous(plus, f._s || f.n); }); }
   o.status = 'wait'; ohOnlineDraw();
   o.timer = setTimeout(ohOnlineNow, 800);
 }
@@ -6557,7 +6636,8 @@ function ohOnlineNow() {
   if (o.timer) { clearTimeout(o.timer); o.timer = null; }
   if (q.length < 3 || (q === o.q && (o.status === 'done' || o.status === 'loading'))) return;
   var seq = ++o.seq, ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null, t = setTimeout(function() { if (ctrl) ctrl.abort(); }, 12000);
-  o.q = q; o.names = []; o.n = 20; o.ctrl = ctrl; o.status = 'loading'; ohOnlineDraw();
+  if (q !== o.q) o.names = [];
+  o.q = q; o.n = 20; o.ctrl = ctrl; o.status = 'loading'; ohOnlineDraw();
   ohOnlineChercher(q, ctrl).then(function(l) {
     if (seq !== o.seq) return;
     o.names = l.map(function(f) { _ohOnlineMap[f.n] = f; return f.n; }); o.cache[q] = o.names; o.status = 'done';
@@ -6569,11 +6649,14 @@ function ohOnlineManuel() { var q = _ohJournalSearch.trim(); ohJournalSetTab('ma
 function ohFoodOnlineBlock() {
   var o = _ohOnline, h = '<div style="padding:0 0.75rem 1rem"><div class="of-title">Produits de marque</div>', i, f, r = '';
   if (ohFoodNorm(_ohJournalSearch).length < 3) return '';
-  if (o.status === 'wait' || o.status === 'loading' || o.status === 'idle') return h + '<div class="of-note" role="status">Recherche…</div></div>';
+  var attente = o.status === 'wait' || o.status === 'loading' || o.status === 'idle';
+  if (attente && !o.names.length) return h + '<div class="of-note" role="status">Recherche…</div></div>';
   if (o.status === 'error') return h + '<div class="of-note" role="status">Recherche en ligne impossible pour l\'instant.</div><button type="button" class="of-btn" onclick="ohOnlineNow()">Réessayer</button></div>';
   for (i = 0; i < o.names.length && i < o.n; i++) { f = ohFoodByName(o.names[i]); if (f) r += ohJournalFoodRow(f); }
   if (!r) return h + '<div class="of-note" role="status">Aucun produit de marque trouvé.</div><button type="button" class="of-btn" onclick="ohOnlineManuel()">Saisir à la main</button></div>';
-  return h + r + (o.names.length > o.n ? '<button type="button" class="of-btn" onclick="ohOnlinePlus()">Afficher plus</button>' : '') + '<div class="of-note">Source : Open Food Facts, base participative</div></div>';
+  var mp = attente ? [] : ohMotsProposes(o.names.map(function(n) { return ohFoodByName(n); }).filter(Boolean), _ohJournalSearch);
+  if (mp.length > 1) h += '<div class="rch-mots" role="group" aria-label="Affiner la recherche">' + mp.map(function(m) { return '<button type="button" class="rch-sug" onclick="ohMotAjoute(this.textContent)">' + ohEsc(m) + '</button>'; }).join('') + '</div>';
+  return h + r + (attente ? '<div class="of-note" role="status">Recherche…</div>' : '') + (o.names.length > o.n ? '<button type="button" class="of-btn" onclick="ohOnlinePlus()">Afficher plus</button>' : '') + '<div class="of-note">Source : Open Food Facts, base participative</div></div>';
 }
 
 // ══════════════════════════════════════════════════════════════
@@ -7975,6 +8058,7 @@ function ohSeancesAfficherHistorique() {
 .rch-champ input { border: none; outline: none; flex: 1; min-width: 0; min-height: 48px; font: 500 16px var(--font); color: #1a1d2e; background: transparent; -webkit-appearance: none; appearance: none; }
 .rch-champ input::-webkit-search-cancel-button { display: none; }
 .rch-champ button { flex: 0 0 44px; height: 44px; border: none; background: none; color: #4a5068; font-size: 1rem; cursor: pointer; }
+.rch-mots { display: flex; gap: 0; overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 0 -0.75rem 8px; padding: 0 0.5rem; scrollbar-width: none; } .rch-mots::-webkit-scrollbar { display: none; } .rch-mots .rch-sug { flex: 0 0 auto; }
 .rch-sug { background: #fff; border: none; border-radius: 22px; min-height: 44px; padding: 0 16px; margin: 4px; font: 600 0.92rem var(--font); color: #1a1d2e; cursor: pointer; }
 /* Aujourd'hui (B-05) */
 .auj-tete { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
