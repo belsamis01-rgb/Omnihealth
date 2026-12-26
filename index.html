@@ -341,7 +341,7 @@ select.input-field {
   font-size: 0.85rem; font-weight: 600;
   z-index: 500;
   transition: transform 0.3s cubic-bezier(0.34,1.56,0.64,1);
-  white-space: nowrap;
+  width: max-content; max-width: calc(100vw - 2rem); text-align: center; line-height: 1.35;
   box-shadow: var(--shadow-lg);
   pointer-events: none;
 }
@@ -3248,7 +3248,8 @@ function ohToast(msg, duration = 2500) {
   if (!t) return;
   t.textContent = msg;
   t.classList.add('show');
-  setTimeout(function() { t.classList.remove('show'); }, duration);
+  clearTimeout(t._fin); // un nouveau message garde sa durée complète
+  t._fin = setTimeout(function() { t.classList.remove('show'); }, Math.max(duration, msg.length * 60));
 }
 
 
@@ -3474,23 +3475,16 @@ function ohTodayRender(mode) {
       + '<div class="oh-tc-header"><span class="oh-tc-icon">🍽️</span><span class="oh-tc-title">Alimentation</span></div>'
       + mealsHTML + '</div>';
 
-    // ─── CARTE 5 : Bien-être ───
+    // ─── Cartes Sommeil et Stress ───
+    var stressNote = !!localStorage.getItem('oh_stress_' + ohTodayKey());
     var stressMsgs = ['','Zen','Calme','Serein','Léger','Tendu','Stressé','Très stressé','Épuisé','Débordé','Surmenage'];
-    var stressEmoji = stressVal <= 3 ? '😌' : stressVal <= 6 ? '😐' : '😰';
-    var card5 = '<div class="oh-today-card">'
-      + '<div class="oh-tc-header"><span class="oh-tc-icon">&#127807;</span><span class="oh-tc-title">Bien-être</span></div>'
-      + '<div class="oh-wellbeing-grid">'
-      + '<div class="oh-wb-item">'
-      + '<div class="oh-wb-label">' + (localStorage.getItem('oh_stress_' + ohTodayKey()) ? stressEmoji : '🙂') + ' Stress</div>'
-      + '<input type="range" min="1" max="10" value="' + stressVal + '" oninput="ohSetStress(this.value)" style="width:100%;accent-color:#f59e0b;height:4px">'
-      + '<div style="display:flex;justify-content:space-between;font-size:0.65rem;color:#999"><span>Zen</span><span id="stress-label">' + (localStorage.getItem('oh_stress_' + ohTodayKey()) ? (stressMsgs[stressVal]||'') + ' (' + stressVal + '/10)' : 'À noter') + '</span><span>Surmenage</span></div>'
-      + '</div>'
-      + '<div class="oh-wb-item" style="display:flex;align-items:center;justify-content:space-between">'
-      + '<div><div class="oh-wb-label">&#128564; Sommeil</div>'
-      + '<div style="font-size:1.1rem;font-weight:800;color:#8b5cf6">' + (sommeilH ? sommeilH + ' h' : '—') + '</div></div>'
-      + '<button onclick="ohOpenSommeil()" type="button" class="oh-tc-link" style="font-size:0.95rem;min-height:44px;min-width:64px">' + (sommeilH ? 'Modifier' : 'Saisir') + '</button>'
-      + '</div>'
-      + '</div></div>';
+    var cardStress = '<div class="oh-today-card pr-card"><div class="auj-tete"><h2 class="pr-titre">Stress</h2>'
+      + '<span class="auj-serie" id="stress-label">' + (stressNote ? (stressMsgs[stressVal]||'') + ' (' + stressVal + '/10)' : 'À noter') + '</span></div>'
+      + '<input type="range" min="1" max="10" value="' + stressVal + '" oninput="ohSetStress(this.value)" aria-label="Niveau de stress, de 1 à 10" style="width:100%;height:44px;accent-color:#f59e0b">'
+      + '<div class="auj-tete pr-txt" style="margin:0"><span>Zen</span><span>Surmenage</span></div></div>';
+    var cardSommeil = '<div class="oh-today-card pr-card"><div class="auj-tete"><div><h2 class="pr-titre">Sommeil</h2>'
+      + '<p class="pr-txt" style="margin:0">' + (sommeilH ? '<b style="font-size:1.3rem;color:var(--text)">' + String(sommeilH).replace('.', ',') + ' h</b> cette nuit' : 'À noter') + '</p></div>'
+      + '<button onclick="ohOpenSommeil()" type="button" class="auj-b">' + (sommeilH ? 'Modifier' : 'Saisir') + '</button></div></div>';
 
     // ─── CARTE 6 : Hydratation ───
     var eauHTML2 = '<div class="oh-today-card">'
@@ -3513,13 +3507,28 @@ function ohTodayRender(mode) {
       page.innerHTML = '<div style="padding:1rem 1rem 7rem">' + card1 + ohNutAddBtn() + card4 + eauHTML2 + '<div id="nut-histo">' + ohNutHisto() + '</div>' + bilanBtn + '</div>';
       return;
     }
-    // B-05 : trois cartes (calories, séance, action du moment), puis bien-être. Chaque donnée une seule fois.
-    page.innerHTML = '<div style="padding:1rem 1rem 7rem">'
-      + ohAujCalories(kcalMangee, goalKcal, sportJour.kcal, streak)
-      + ohSportTodayCard()
-      + ohAujAction(eauVerres, sommeilH)
-      + card5
-      + '</div>';
+    // B-16 : l'utilisateur choisit ses widgets et leur ordre
+    ohAujBind(page);
+    if (_ohAujEdit) { page.innerHTML = ohAujEditHTML(); ohInitDate(); return; }
+    var ids = ohAujIds();
+    var cartes = {
+      calories: function() { return ohAujCalories(kcalMangee, goalKcal, sportJour.kcal, streak); },
+      seance:   ohSportTodayCard,
+      action:   function() { return ohAujAction(eauVerres, sommeilH || ids.indexOf('sommeil') < 0); }, // pas de rappel pour un widget retiré
+      sommeil:  function() { return cardSommeil; },
+      stress:   function() { return cardStress; },
+      poids:    ohAujPoids,
+      semaine:  ohAujSemaine,
+      compet:   ohAujCompet
+    };
+    var hAuj = '';
+    for (var iw = 0; iw < ids.length; iw++) {
+      var cw = ''; try { cw = cartes[ids[iw]](); } catch(eW) {}
+      if (cw) hAuj += '<div class="auj-w" data-w="' + ids[iw] + '">' + cw + '</div>';
+    }
+    if (!ids.length) hAuj = '<div class="oh-today-card pr-card"><h2 class="pr-titre">Ton écran est vide</h2><p class="pr-txt">Choisis ce que tu veux voir ici chaque jour.</p><button type="button" class="sp-btn" onclick="ohAujEdit(true)">Ajouter un widget</button></div>';
+    else if (!localStorage.getItem('oh_auj_vu')) hAuj += '<p class="pr-txt" style="text-align:center;margin:0.8rem 0">Garde le doigt appuyé sur une carte pour ajouter, retirer ou déplacer des widgets.</p>';
+    page.innerHTML = '<div style="padding:1rem 1rem 7rem">' + hAuj + '</div>';
 
     ohInitDate();
 
@@ -3547,6 +3556,153 @@ function ohAujCalories(mange, but, sport, serie) {
     + '<div class="auj-barre"><i style="width:' + pct + '%' + (reste < 0 ? ';background:var(--orange)' : '') + '"></i></div>'
     + '<p class="pr-txt">' + mange.toLocaleString('fr-FR') + ' mangées sur ' + total.toLocaleString('fr-FR') + (sport > 0 ? ', séance comprise' : '') + '</p>'
     + ohNutAddBtn() + '</div>';
+}
+// ── B-16 : widgets d'Aujourd'hui ──
+var OH_AUJ = [
+  ['calories', '🔥', 'Calories',               'Ce qu\'il te reste à manger'],
+  ['seance',   '🏋️', 'Séance du jour',         'Tes séances et tes jours actifs'],
+  ['action',   '👉', 'Action conseillée',      'La chose la plus utile à faire maintenant'],
+  ['sommeil',  '😴', 'Sommeil',                'Tes heures de sommeil'],
+  ['stress',   '🙂', 'Stress',                 'Ton niveau du jour'],
+  ['poids',    '⚖️', 'Poids',                  'Ta dernière pesée et ton évolution'],
+  ['semaine',  '📅', 'Séances de la semaine',  'Le bilan de ta semaine et ton dernier record'],
+  ['compet',   '🏆', 'Prochaine compétition',  'Le nombre de jours et ton objectif de barre']
+];
+var OH_AUJ_DEPART = ['calories', 'seance', 'action', 'sommeil', 'stress'];
+var _ohAujEdit = false, _ohAujGarde = false, _ohAujLie = false;
+function ohAujDef(id) { for (var i = 0; i < OH_AUJ.length; i++) if (OH_AUJ[i][0] === id) return OH_AUJ[i]; return null; }
+// Widgets affichés, dans l'ordre. Aucun choix enregistré : l'écran de départ.
+function ohAujIds() {
+  var a = OH_profile && OH_profile.aujWidgets, out = [];
+  if (!Array.isArray(a)) return OH_AUJ_DEPART.slice();
+  for (var i = 0; i < a.length; i++) if (ohAujDef(a[i]) && out.indexOf(a[i]) < 0) out.push(a[i]);
+  return out;
+}
+function ohAujSave(ids) {
+  var p = OH_profile || {}, up = {}; for (var k in p) up[k] = p[k];
+  up.aujWidgets = ids;
+  if (ids.indexOf('compet') >= 0 && !up.compet) { var c = musLoadCompet(); if (c.date || c.nom) up.compet = c; }
+  ohProfileSave(up);
+}
+function ohAujEdit(on) {
+  _ohAujEdit = !!on;
+  if (on) { try { localStorage.setItem('oh_auj_vu', '1'); } catch(e) {} }
+  ohTodayRender('today'); window.scrollTo(0, 0);
+}
+function ohAujOuvrir() { ohSwitchPage('today'); _ohAujEdit = true; try { localStorage.setItem('oh_auj_vu', '1'); } catch(e) {} }
+function ohAujMettre(id, on) {
+  var ids = ohAujIds().filter(function(x) { return x !== id; }); if (on) ids.push(id);
+  ohAujSave(ids); ohTodayRender('today');
+  var b = document.querySelector('.auj-r[data-w="' + id + '"] .auj-pm'); if (b) b.focus({ preventScroll: true });
+}
+function ohAujDeplacer(de, vers) {
+  var ids = ohAujIds(); if (de === vers || de < 0 || vers < 0 || de >= ids.length || vers >= ids.length) return false;
+  ids.splice(vers, 0, ids.splice(de, 1)[0]); ohAujSave(ids); return true;
+}
+function ohAujEditHTML() {
+  var ids = ohAujIds(), reste = OH_AUJ.filter(function(w) { return ids.indexOf(w[0]) < 0; });
+  var ligne = function(w, on) {
+    return '<div class="auj-r' + (on ? ' on' : '') + '" data-w="' + w[0] + '">'
+      + (on ? '<span class="auj-grip" tabindex="0" role="button" aria-label="Déplacer ' + w[2] + ' : flèches haut et bas">☰</span>' : '')
+      + '<span class="auj-ico" aria-hidden="true">' + w[1] + '</span><span class="auj-nom"><b>' + w[2] + '</b>' + (on ? '' : '<small>' + w[3] + '</small>') + '</span>'
+      + '<button type="button" class="auj-pm' + (on ? ' moins' : '') + '" aria-label="' + (on ? 'Retirer ' : 'Ajouter ') + w[2] + '" onclick="ohAujMettre(\'' + w[0] + '\',' + !on + ')">' + (on ? '−' : '+') + '</button></div>';
+  };
+  return '<div style="padding:1rem 1rem 7rem"><div class="auj-tete" style="margin-bottom:10px"><h2 class="pr-titre" style="margin:0">Mes widgets</h2><button type="button" class="auj-b plein" onclick="ohAujEdit(false)">Terminé</button></div>'
+    + (ids.length > 1 ? '<p class="pr-txt" style="margin:0 0 10px">Fais glisser une ligne pour changer l\'ordre.</p>' : '')
+    + '<div id="auj-liste">' + (ids.length ? ids.map(function(id) { return ligne(ohAujDef(id), true); }).join('') : '<p class="pr-txt">Aucun widget pour le moment.</p>') + '</div>'
+    + (reste.length ? '<h2 class="pr-titre" style="margin:20px 0 10px">À ajouter</h2>' + reste.map(function(w) { return ligne(w, false); }).join('') : '')
+    + '<p class="pr-txt" style="margin-top:14px">Retirer un widget n\'efface aucune donnée.</p></div>';
+}
+// Appui long pour ouvrir la personnalisation, puis glisser pour ranger
+function ohAujBind(page) {
+  if (_ohAujLie) return; _ohAujLie = true;
+  var t = null, x0 = 0, y0 = 0, g = null;
+  var stop = function() { if (t) { clearTimeout(t); t = null; } };
+  page.addEventListener('pointerdown', function(e) {
+    if (e.button || !e.isPrimary) return;
+    x0 = e.clientX; y0 = e.clientY;
+    if (!_ohAujEdit) {
+      if (!e.target.closest('.auj-w') || e.target.closest('input')) return;
+      stop();
+      t = setTimeout(function() { t = null; _ohAujGarde = true; if (navigator.vibrate) { try { navigator.vibrate(15); } catch(err) {} } ohAujEdit(true); }, 550);
+      return;
+    }
+    var r = e.target.closest('.auj-r.on'); if (!r || e.target.closest('.auj-pm') || g) return;
+    var rs = [].slice.call(page.querySelectorAll('.auj-r.on')), de = rs.indexOf(r);
+    if (rs.length < 2) return;
+    g = { r: r, rs: rs, de: de, vers: de, id: e.pointerId, pas: rs[1].offsetTop - rs[0].offsetTop };
+    r.classList.add('pris');
+  });
+  document.addEventListener('pointermove', function(e) {
+    if (t && Math.abs(e.clientX - x0) + Math.abs(e.clientY - y0) > 10) stop();
+    if (!g || e.pointerId !== g.id) return;
+    var n = g.rs.length, dy = Math.max(-g.de * g.pas, Math.min((n - 1 - g.de) * g.pas, e.clientY - y0));
+    g.vers = g.de + Math.round(dy / g.pas);
+    for (var i = 0; i < n; i++) {
+      var d = i === g.de ? dy : (i > g.de && i <= g.vers) ? -g.pas : (i < g.de && i >= g.vers) ? g.pas : 0;
+      g.rs[i].style.transform = d ? 'translateY(' + d + 'px)' : '';
+    }
+  });
+  var fin = function(e) {
+    stop();
+    if (_ohAujGarde) setTimeout(function() { _ohAujGarde = false; }, 350);
+    if (!g || e.pointerId !== g.id) return;
+    var f = g; g = null; f.r.classList.remove('pris');
+    if (e.type === 'pointerup') ohAujDeplacer(f.de, f.vers);
+    if (_ohAujEdit) ohTodayRender('today');
+  };
+  document.addEventListener('pointerup', fin); document.addEventListener('pointercancel', fin);
+  // Le doigt qui se relève après l'appui long ne doit rien déclencher
+  page.addEventListener('click', function(e) { if (_ohAujGarde) { e.preventDefault(); e.stopPropagation(); } }, true);
+  page.addEventListener('contextmenu', function(e) { if (_ohAujGarde || t) e.preventDefault(); });
+  page.addEventListener('keydown', function(e) {
+    var s = e.target.closest && e.target.closest('.auj-grip'); if (!s || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+    e.preventDefault();
+    var id = s.parentNode.getAttribute('data-w'), i = ohAujIds().indexOf(id);
+    if (ohAujDeplacer(i, i + (e.key === 'ArrowUp' ? -1 : 1))) { ohTodayRender('today'); var n = page.querySelector('.auj-r[data-w="' + id + '"] .auj-grip'); if (n) n.focus(); }
+  });
+}
+function ohAujPoids() {
+  var a = ohPoidsLog(), v = +((OH_profile || {}).poids) || 0, c = +((OH_profile || {}).poidsObjectif) || 0, tr = ohPoidsTendance(a);
+  return '<div class="oh-today-card pr-card"><h2 class="pr-titre">Poids</h2>' + (v > 0 ? '<div class="pr-val">' + ohPoidsFmt(v) + ' <span>kg</span></div>' : '')
+    + (tr || c > 0 || !(v > 0) ? '<p class="pr-txt">' + [tr, c > 0 ? 'Objectif : ' + ohPoidsFmt(c) + ' kg' : '', !tr && !(v > 0) ? 'Ajoute une pesée pour commencer' : ''].filter(Boolean).join(' · ') + '</p>' : '')
+    + '<button type="button" class="sp-btn" onclick="ohPoidsAjout()">Ajouter une pesée</button></div>';
+}
+function ohAujSemaine() {
+  var t = musDateKey(), w = ohSportWeek(t), av = ohSportWeek(musAddDays(t, -7)), r = ohRecords().filter(function(x) { return /^\d{4}-\d{2}-\d{2}$/.test(x.date || ''); });
+  r.sort(function(x, y) { return x.date < y.date ? 1 : x.date > y.date ? -1 : 0; });
+  return '<div class="oh-today-card pr-card"><h2 class="pr-titre">Séances de la semaine</h2><div class="pr-val">' + w.n + ' <span>séance' + (w.n > 1 ? 's' : '') + '</span></div>'
+    + '<p class="pr-txt">' + (w.n ? w.minutes + ' min · ' + w.kcal.toLocaleString('fr-FR') + ' kcal · ' : '') + (av.n ? av.n : 'Aucune') + ' la semaine dernière</p>'
+    + (r.length ? '<p class="pr-txt">Dernier record : <b>' + musEsc(r[0].nom) + '</b>, ' + musFmt(r[0].kg) + ' kg × ' + musFmt(r[0].reps) + ' le ' + ohJourCourt(r[0].date) + '</p>' : '') + '</div>';
+}
+function ohAujCompet() {
+  var c = musLoadCompet(), j = c.date ? musDaysTo(c.date) : NaN, h = '<div class="oh-today-card pr-card"><h2 class="pr-titre">' + (c.nom ? musEsc(c.nom) : 'Prochaine compétition') + '</h2>';
+  if (isFinite(j)) h += j < 0 ? '<p class="pr-txt">Terminée le ' + ohJourCourt(c.date) + ' : tu peux saisir la prochaine.</p>'
+    : '<div class="pr-val">' + (j === 0 ? 'Aujourd\'hui' : j === 1 ? 'Demain' : j + ' <span>jours</span>') + '</div><p class="pr-txt">Le ' + ohJourCourt(c.date) + '</p>';
+  else h += '<p class="pr-txt">Ajoute la date pour lancer le décompte.</p>';
+  if (c.cible > 0) {
+    var m = +((OH_profile || {}).barreMax) || musMax() || 0;
+    if (m > 0) {
+      var pc = Math.floor(m / c.cible * 100 + 1e-9);
+      h += '<div class="auj-barre"><i style="width:' + Math.min(100, pc) + '%"></i></div><p class="pr-txt">' + (m >= c.cible ? 'Objectif de barre atteint : ' : '<b>' + pc + ' %</b> de ton objectif : ') + musFmt(m) + ' kg sur ' + musFmt(c.cible) + ' kg</p>';
+    } else h += '<p class="pr-txt">Objectif : ' + musFmt(c.cible) + ' kg. Indique ta barre max dans Moi pour voir ton pourcentage.</p>';
+  }
+  return h + '<button type="button" class="sp-btn" onclick="ohCompetEdit()">' + (c.date ? 'Modifier' : 'Ajouter ma compétition') + '</button></div>';
+}
+function ohCompetEdit() {
+  var c = musLoadCompet();
+  ohMoiModal('Ma prochaine compétition', '<div style="padding:0.4rem 0 0.8rem">'
+    + _formRow('Nom (optionnel)', 'text', 'cp-nom', musEsc(c.nom), 'ex : championnat de France')
+    + _formRow('Date', 'date', 'cp-date', c.date, '')
+    + _formRow('Barre visée en kg (optionnel)', 'text', 'cp-cible', c.cible > 0 ? musFmt(c.cible) : '', 'ex : 170') + '</div>',
+    function() {
+      var d = document.getElementById('cp-date').value, x = String(document.getElementById('cp-cible').value).trim(), k = x ? musNum(x) : 0;
+      if (d && !isFinite(musDaysTo(d))) { ohToast('Compétition non enregistrée : la date n\'est pas valide'); return; }
+      if (x && !(k >= 20 && k <= 400)) { ohToast('Compétition non enregistrée : la barre visée doit être entre 20 et 400 kg'); return; }
+      musSaveCompet({ nom: String(document.getElementById('cp-nom').value).replace(/\s+/g, ' ').trim().slice(0, 60), date: d, cible: k });
+      ohPoidsRefresh(); ohToast('Compétition enregistrée ✓');
+    }, 'Enregistrer');
+  var i = document.getElementById('cp-cible'); if (i) i.setAttribute('inputmode', 'decimal');
 }
 // Une seule action, la plus utile maintenant
 function ohAujChoix(h, cur, eau, sommeil, joursPesee) {
@@ -3898,16 +4054,20 @@ function ohPoidsCourbe(a, cible) {
     + '<text x="' + L + '" y="' + (H - 6) + '">' + ohJourCourt(a[0].d) + '</text><text x="' + (W - R) + '" y="' + (H - 6) + '" text-anchor="end">' + ohJourCourt(der.d) + '</text>';
   return h + '</svg>' + (cible > 0 ? '<div class="pr-leg"><i></i>Ton objectif : ' + ohPoidsFmt(cible) + ' kg</div>' : '');
 }
+// Tendance : par rapport à la pesée la plus proche d'il y a 30 jours, sinon la première
+function ohPoidsTendance(a) {
+  if (a.length < 2) return '';
+  var der = a[a.length - 1], lim = musAddDays(der.d, -30), ref = a[0];
+  for (var i = 0; i < a.length - 1; i++) if (a[i].d <= lim) ref = a[i];
+  var e = Math.round((der.v - ref.v) * 10) / 10;
+  return (Math.abs(e) < 0.3 ? 'Stable depuis le ' : (e < 0 ? '−' : '+') + ohPoidsFmt(Math.abs(e)) + ' kg depuis le ') + ohJourCourt(ref.d);
+}
 function ohPoidsRender() {
   var c = document.getElementById('moi-poids'); if (!c) return;
-  var p = OH_profile || {}, a = ohPoidsLog(), v = +p.poids || 0, der = a[a.length - 1], h = '<div class="mus-card pr-card"><h2 class="pr-titre">Mon poids</h2>';
+  var p = OH_profile || {}, a = ohPoidsLog(), v = +p.poids || 0, h = '<div class="mus-card pr-card"><h2 class="pr-titre">Mon poids</h2>';
   if (v > 0) h += '<div class="pr-val">' + ohPoidsFmt(v) + ' <span>kg</span></div>';
   if (a.length > 1) {
-    // Tendance : par rapport à la pesée la plus proche d'il y a 30 jours, sinon la première
-    var lim = musAddDays(der.d, -30), ref = a[0];
-    for (var i = 0; i < a.length - 1; i++) if (a[i].d <= lim) ref = a[i];
-    var e = Math.round((der.v - ref.v) * 10) / 10;
-    h += '<p class="pr-txt">' + (Math.abs(e) < 0.3 ? 'Stable depuis le ' : (e < 0 ? '−' : '+') + ohPoidsFmt(Math.abs(e)) + ' kg depuis le ') + ohJourCourt(ref.d) + '</p>'
+    h += '<p class="pr-txt">' + ohPoidsTendance(a) + '</p>'
       + ohPoidsCourbe(a, +p.poidsObjectif || 0);
   } else h += '<p class="pr-txt">' + (a.length ? 'Ajoute une autre pesée pour voir ta courbe.' : 'Ajoute une pesée pour commencer ta courbe.') + (+p.poidsObjectif > 0 ? ' Objectif : ' + ohPoidsFmt(+p.poidsObjectif) + ' kg.' : '') + '</p>';
   c.innerHTML = h + '<button type="button" class="sp-btn" onclick="ohPoidsAjout()">Ajouter une pesée</button></div>';
@@ -4065,6 +4225,11 @@ function ohMoiRender() {
       +       '<span style="' + _ARR + '">&#8250;</span>'
       +     '</button>'
       +     handicapBtnHTML
+      +     '<button type="button" style="' + _BTN + '" onclick="ohAujOuvrir()">'
+      +       '<div style="' + _ICO + 'background:#d1fae5"><span>&#9728;&#65039;</span></div>'
+      +       '<div style="' + _LBL + '">Mes widgets d\'Aujourd\'hui</div>'
+      +       '<span style="' + _ARR + '">&#8250;</span>'
+      +     '</button>'
       +     '<button type="button" style="' + _BTN + '" onclick="ohSettingsOpen()">'
       +       '<div style="' + _ICO + 'background:#fef3c7"><span>&#128274;</span></div>'
       +       '<div style="' + _LBL + '">Mes donn&#233;es</div>'
@@ -4346,7 +4511,7 @@ function ohResetApp() {
 function ohSettingsOpen() {
   var bloc = function(t, d) { return '<div class="md-bloc"><b>' + t + '</b><p>' + d + '</p></div>'; };
   ohMoiModal('Mes données', '<div class="md">'
-    + (_ohSupa ? bloc('Dans ton compte', 'Ton profil : prénom, âge, sexe, taille, poids actuel, mobilité, handicap si tu l\'as indiqué, objectif de poids et barre max. Tu le retrouves sur tes autres appareils.') : '')
+    + (_ohSupa ? bloc('Dans ton compte', 'Ton profil : prénom, âge, sexe, taille, poids actuel, mobilité, handicap si tu l\'as indiqué, objectif de poids, barre max, prochaine compétition et choix des widgets. Tu le retrouves sur tes autres appareils.') : '')
     + bloc('Sur cet appareil seulement', 'Tes repas, pesées, séances, objectif d\'entraînement, eau, sommeil et stress. Si tu effaces les données du navigateur, ils sont perdus.')
     + bloc('Recherche de produits', 'Quand tu scannes ou cherches un aliment, seul le code ou le mot cherché est envoyé à Open Food Facts.')
     + bloc('Valeurs nutritionnelles', 'Aliments simples : Anses. 2025. Table de composition nutritionnelle des aliments Ciqual, plus une sélection de l\'app. Produits de marque : Open Food Facts, base participative.')
@@ -4450,6 +4615,7 @@ function ohAddFoodItem()      {}
 var OH_TAB_OF = { today:'today', nutrition:'nutrition', muscu:'entrainement', paradc:'entrainement', moi:'moi', seances:'entrainement' };
 var OH_TAB_DEF = { entrainement:'muscu' };
 function ohSwitchPage(id) {
+  _ohAujEdit = false;
   if (id === 'suivi' || id === 'progres') id = 'moi';
   if (id === 'defis') id = 'entrainement';
   if (OH_TAB_DEF[id]) {
@@ -5427,8 +5593,13 @@ function musLoadCustom() { var a = musGet('oh_muscu_custom', []); return Array.i
 function musObjById(id) { for (var i = 0; i < MUS_OBJ.length; i++) if (MUS_OBJ[i].id === id) return MUS_OBJ[i]; return null; }
 function musObj() { return musObjById(musGet('oh_muscu_objectif', '')); }
 function musLoadCompet() {
-  var c = musGet('oh_muscu_compet', null); if (!c || typeof c !== 'object') return { nom: '', date: '' };
-  return { nom: typeof c.nom === 'string' ? c.nom.slice(0, 60) : '', date: /^\d{4}-\d{2}-\d{2}$/.test(c.date || '') ? c.date : '' };
+  var c = (typeof OH_profile !== 'undefined' && OH_profile && OH_profile.compet) || musGet('oh_muscu_compet', null);
+  if (!c || typeof c !== 'object') return { nom: '', date: '', cible: 0 };
+  return { nom: typeof c.nom === 'string' ? c.nom.slice(0, 60) : '', date: /^\d{4}-\d{2}-\d{2}$/.test(c.date || '') ? c.date : '', cible: c.cible > 0 ? +c.cible : 0 };
+}
+function musSaveCompet(c) {
+  musSet('oh_muscu_compet', c);
+  if (OH_profile) { var up = {}; for (var k in OH_profile) up[k] = OH_profile[k]; up.compet = c; ohProfileSave(up); }
 }
 function musDaysTo(key) {
   var p = String(key || '').split('-'); if (p.length !== 3) return NaN;
@@ -5903,7 +6074,7 @@ function musBind(cont) {
       var c = musLoadCompet();
       if (t.id === 'mus-compet-nom') c.nom = String(t.value).replace(/\s+/g, ' ').trim().slice(0, 60);
       else c.date = /^\d{4}-\d{2}-\d{2}$/.test(t.value) && isFinite(musDaysTo(t.value)) ? t.value : '';
-      musSet('oh_muscu_compet', c); ohMuscuRender(); return;
+      musSaveCompet(c); ohMuscuRender(); return;
     }
     if (t.id === 'mus-lieu') { var cl = musLoadCurrent(); if (cl) { cl.lieu = MUS_LIEUX.indexOf(t.value) !== -1 ? t.value : ''; musSaveCurrent(cl); } return; }
     if (t.id === 'mus-max') {
@@ -5965,7 +6136,7 @@ function musAction(a, el) {
   }
   else if (a === 'src-open') { _mus.srcOpen = !_mus.srcOpen; }
   else if (a === 'obj-open') { _mus.objOpen = !_mus.objOpen; }
-  else if (a === 'compet-clear') { try { localStorage.removeItem('oh_muscu_compet'); } catch(e) {} }
+  else if (a === 'compet-clear') musSaveCompet({ nom: '', date: '', cible: 0 });
   else if (a === 'lieu') { if (cur) { cur.lieu = (cur.lieu === v) ? '' : v; musSaveCurrent(cur); } }
   else if (a === 'step') {
     if (!cur || !cur.exos[i] || !cur.exos[i].series[j]) return;
@@ -8048,6 +8219,17 @@ function ohSeancesAfficherHistorique() {
 .rch-mots { display: flex; gap: 0; overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 0 -0.75rem 8px; padding: 0 0.5rem; scrollbar-width: none; } .rch-mots::-webkit-scrollbar { display: none; } .rch-mots .rch-sug { flex: 0 0 auto; }
 .rch-sug { background: #fff; border: none; border-radius: 22px; min-height: 44px; padding: 0 16px; margin: 4px; font: 600 0.92rem var(--font); color: #1a1d2e; cursor: pointer; }
 /* Aujourd'hui (B-05) */
+.auj-w, .auj-r { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.auj-b { min-height: 44px; padding: 0 16px; border: 0; border-radius: 12px; background: var(--border); color: var(--text); font: 700 0.95rem var(--font); cursor: pointer; }
+.auj-b.plein { background: #047857; color: #fff; }
+.auj-r { display: flex; align-items: center; gap: 10px; min-height: 60px; margin-bottom: 8px; padding: 6px 8px 6px 14px; background: var(--card); border: 1px solid var(--border); border-radius: 14px; position: relative; }
+.auj-r.on { touch-action: none; cursor: grab; transition: transform 0.15s; padding-left: 4px; }
+.auj-r.pris { z-index: 2; transition: none; cursor: grabbing; box-shadow: 0 8px 24px rgba(0,0,0,0.18); }
+.auj-grip { width: 40px; min-height: 44px; display: flex; align-items: center; justify-content: center; color: var(--text2); font-size: 1.1rem; }
+.auj-ico { font-size: 1.4rem; }
+.auj-nom { flex: 1; min-width: 0; font-size: 1rem; color: var(--text); } .auj-nom small { display: block; font-size: 0.85rem; color: var(--text2); }
+.auj-pm { width: 44px; height: 44px; flex: 0 0 auto; border: 0; border-radius: 50%; background: #047857; color: #fff; font: 700 1.5rem/1 var(--font); cursor: pointer; }
+.auj-pm.moins { background: var(--border); color: var(--text); }
 .auj-tete { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .auj-serie { font-size: 0.9rem; font-weight: 700; color: var(--text2); white-space: nowrap; }
 .auj-lien { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 48px; padding: 0; border: 0; background: none; text-align: left; cursor: pointer; font-family: var(--font); }
