@@ -1612,7 +1612,7 @@ function ohInitWithSupabase() {
   <div class="oh-seg" role="group" aria-label="Type d'entraînement"><button type="button" class="oh-seg-btn" data-seg="muscu" onclick="ohSwitchPage('muscu')">Musculation</button><button type="button" class="oh-seg-btn" data-seg="paradc" onclick="ohSwitchPage('paradc')">Para DC</button></div>
   <div class="page-header">
     <div class="today-greeting" style="font-size:1.1rem;font-weight:700">🏋️ Para Développé Couché</div>
-    <div class="today-date" style="font-size:0.8rem;color:var(--muted)">JAM Omnisports · Règles WPPO 2025</div>
+    <div class="today-date" style="font-size:0.8rem;color:var(--muted)">JAM Omnisports · Règles internationales (WPPO) 2025</div>
   </div>
   <div id="pdc-content"></div>
 </div>
@@ -4608,10 +4608,13 @@ var PDC_COEF = {1:1,2:1.05,3:1.085,4:1.117,5:1.146,6:1.172,7:1.195,8:1.215,9:1.2
 var PDC_BAR = 20, PDC_COLLARS = 5;
 var PDC_PLATES = [25,20,15,10,5,2.5,1.25,0.5,0.25];
 var PDC_CATS = {F:[41,45,50,55,61,67,73,79,86],M:[49,54,59,65,72,80,88,97,107]};
+// Coefficients du calculateur officiel de l'IPC (ipc-services.org/centre/tools/pdots), relevés le 26/12/2026
 var PDC_PDOTS = {
-  M:{a:45.59396089,b:16.02282183,c:-0.1231419184,d:0.0004931658116,e:-7.927897174e-07,ok:[45,160],hard:[40,200]},
-  F:{a:55.45310864,b:17.36734123,c:-0.2053103225,d:0.001160744851,e:-2.558210729e-06,ok:[40,120],hard:[38,140]}
+  M:{a:45.59224,b:16.0233664,c:-0.1231642956,d:0.000493457474,e:-7.93954283e-7,hard:[30,200]},
+  F:{a:55.4261,b:17.3690866,c:-0.205352889,d:0.00116119212,e:-2.55986906e-6,hard:[30,140]}
 };
+// Explication dépliable d'un terme technique
+function pdcAide(titre,txt){return '<details class="pdc-aide"><summary>'+titre+'</summary><div>'+txt+'</div></details>';}
 var PDC_PYRAMIDS = {
   force: {label:'Force',        pcts:[55,65,75,80,85,90,95], reps:['10','8','5','4','3','2','1×3'], colors:['#94a3b8','#6b80c4','#4961c2','#2f47bb','#1f4fd1','#1840b0','#112f8a']},
   hyp:   {label:'Hypertrophie', pcts:[60,65,70,75,80,85],   reps:['12','10','8','6','5','4'],       colors:['#94a3b8','#6da06e','#3f9a42','#28892d','#1e7a27','#0f6a1e']},
@@ -4647,7 +4650,7 @@ function pdcDotsCoef(sex,bw){
 }
 function pdcScore(sex,bw,lift){var c=pdcDotsCoef(sex,bw);return(lift>0&&c>0)?Math.round(lift*c*1000)/1000:NaN;}
 function pdcLiftFor(sex,bw,score){var c=pdcDotsCoef(sex,bw);return(score>0&&c>0)?score/c:NaN;}
-function pdcRange(sex,bw){var k=PDC_PDOTS[sex];if(!k||!(bw>0))return'bad';if(bw<k.hard[0]||bw>k.hard[1])return'bad';return(bw>=k.ok[0]&&bw<=k.ok[1])?'ok':'edge';}
+function pdcRange(sex,bw){var k=PDC_PDOTS[sex];if(!k||!(bw>0))return'bad';if(bw<k.hard[0]||bw>k.hard[1])return'bad';return'ok';}
 function pdcFmt(x,d){return isFinite(x)?x.toLocaleString('fr-FR',{minimumFractionDigits:d!=null?d:1,maximumFractionDigits:d!=null?d:1}):'—';}
 function pdcFmtKg(x){return isFinite(x)?x.toLocaleString('fr-FR',{maximumFractionDigits:2}):'—';}
 function pdcPad(n){return n<10?'0'+n:String(n);}
@@ -4689,7 +4692,7 @@ function pdcBuildHTML() {
   return '<div class="pdc-wrap">' +
     '<div class="pdc-tabs-scroll">' +
     '<div class="pdc-tabs" id="pdc-tabs">' +
-    '<button class="pdc-tab'+(  _pdcState.tab==='est'  ?' active':'')+'" data-pdc-tab="est">🎯 1RM</button>' +
+    '<button class="pdc-tab'+(  _pdcState.tab==='est'  ?' active':'')+'" data-pdc-tab="est">🎯 Max (1RM)</button>' +
     '<button class="pdc-tab'+( _pdcState.tab==='work' ?' active':'')+'" data-pdc-tab="work">💪 Charges</button>' +
     '<button class="pdc-tab'+(  _pdcState.tab==='dots' ?' active':'')+'" data-pdc-tab="dots">pDOTS</button>' +
     '<button class="pdc-tab'+(  _pdcState.tab==='suivi'?' active':'')+'" data-pdc-tab="suivi">📅 Historique</button>' +
@@ -4704,8 +4707,9 @@ function pdcBuildHTML() {
 }
 
 // ─── Panel 1RM ───
-function pdcPanelEst() { var _ep={}; try{_ep=JSON.parse(localStorage.getItem("oh_profile"))||{};}catch(e){} var _estHas=_ep.barreMax>0; var _estLoad=_estHas?_ep.barreMax:120; if(_estHas){_pdcState.reps=1;}
-  var h = '<div class="pdc-card">';
+function pdcPanelEst() { var _ep={}; try{_ep=JSON.parse(localStorage.getItem("oh_profile"))||{};}catch(e){} var _estHas=_ep.barreMax>0; var _estLoad=_estHas?_ep.barreMax:''; if(_estHas){_pdcState.reps=1;}
+  var h = pdcAide('C\'est quoi, le 1RM ?','<p>« Une répétition maximum » : la charge la plus lourde que tu peux soulever <b>une seule fois</b>, proprement.</p><p>Pas besoin de la tester à chaque séance. L\'app l\'estime à partir d\'une série : 100 kg × 5 donne environ '+pdcFmt(pdcEst(100,5))+' kg.</p><p>C\'est une estimation. Plus la série est longue, moins elle est précise. Un vrai essai au maximum se fait avec quelqu\'un pour assurer la barre.</p>');
+  h += '<div class="pdc-card">';
   h += '<div class="pdc-card-title">Charge & répétitions</div>';
   h += '<div class="pdc-row">';
   h += '<div class="pdc-field"><label class="pdc-label">Charge soulevée (kg)</label><input class="pdc-input" type="number" id="pdc-load" inputmode="decimal" min="20" max="400" step="0.5" value="'+_estLoad+'"'+(_estHas?' style="background:#f0fdf8;border-color:#00c896"':'')+'></div>';
@@ -4727,8 +4731,8 @@ function pdcPanelEst() { var _ep={}; try{_ep=JSON.parse(localStorage.getItem("oh
 function pdcPanelWork() {
   try { OH_profile = JSON.parse(localStorage.getItem('oh_profile')) || OH_profile; } catch(e) {}
   var _p = (typeof OH_profile !== 'undefined' && OH_profile) ? OH_profile : {};
-  var _profBarre = (_p.barreMax && _p.barreMax > 0) ? _p.barreMax : 140;
-  var _profPoids = (_p.poids && _p.poids > 0) ? _p.poids : 78.4;
+  var _profBarre = (_p.barreMax && _p.barreMax > 0) ? _p.barreMax : '';
+  var _profPoids = (_p.poids && _p.poids > 0) ? _p.poids : '';
   var _profSexe  = _p.sexe === 'F' ? 'F' : 'M';
   var _hasProf   = !!_p.barreMax;
   var _badgeMax  = _hasProf
@@ -4738,13 +4742,14 @@ function pdcPanelWork() {
     ? '<span style="font-size:0.72rem;color:#00c896;font-weight:600;margin-left:6px">🔗 issu du profil</span>'
     : '';
 
-  var h = '<div class="pdc-card">';
+  var h = pdcAide('C\'est quoi, WPPO ?','<p>World Para Powerlifting : l\'instance internationale qui fixe les règles du para développé couché.</p><ul><li>Tu as trois essais. La meilleure barre réussie compte.</li><li>La barre se demande au kilo entier, 25 kg minimum.</li><li>Après un essai réussi, il faut monter d\'au moins 1 kg. Après un échec, tu peux redemander la même barre.</li><li>Ta catégorie dépend de ton poids à la pesée.</li></ul><p>Source : règlement WPPO 2025. Une compétition en France peut avoir ses propres règles : vérifie avec l\'organisateur.</p>');
+  h += '<div class="pdc-card">';
   h += '<div class="pdc-card-title">Max de référence' + _badgeMax + '</div>';
   h += '<input class="pdc-input" type="number" id="pdc-target" inputmode="decimal" min="20" max="400" step="0.5" value="' + _profBarre + '"' + (_hasProf ? ' style="background:#f0fdf8;border-color:#00c896"' : '') + '>';
   h += '<p class="pdc-err" id="pdc-err2" style="display:none"></p>';
   h += '</div>';
   h += '<div class="pdc-card"><div class="pdc-card-title">Essais de compétition</div>';
-  h += '<p class="pdc-note" style="margin-bottom:8px">92 % ouverture · 97 % 2ᵉ · 101 % record. WPPO 2025 : kilo entier, 25 kg mini, +1 kg entre essais.</p>';
+  h += '<p class="pdc-note" style="margin-bottom:8px">Une proposition à adapter : 92 % de ton max pour démarrer, 97 % au 2ᵉ essai, 101 % pour tenter un record personnel.</p>';
   h += '<div class="pdc-attempts" id="pdc-attempts"></div></div>';
   h += '<div class="pdc-card"><div class="pdc-card-title">Catégorie WPPO 2025</div>';
   h += '<div class="pdc-row">';
@@ -4761,7 +4766,8 @@ function pdcPanelWork() {
 
 // ─── Panel pDOTS ───
 function pdcPanelDots() {
-  var h = '<div class="pdc-card">';
+  var h = pdcAide('C\'est quoi, le pDOTS ?','<p>Un score pour comparer des athlètes qui n\'ont pas le même poids de corps.</p><p>L\'app multiplie ta barre par un coefficient lié à ton sexe et à ton poids. À barre égale, l\'athlète plus léger marque plus de points. Exemple avec 150 kg chez les hommes :</p><ul><li>à 60 kg de poids de corps : '+pdcFmt(pdcScore('M',60,150),1)+' points</li><li>à 90 kg de poids de corps : '+pdcFmt(pdcScore('M',90,150),1)+' points</li></ul><p>Il sert surtout quand plusieurs catégories sont classées ensemble, et par équipe. Dans une catégorie normale, c\'est la barre la plus lourde qui gagne.</p>');
+  h += '<div class="pdc-card">';
   h += '<div class="pdc-seg" id="pdc-seg">';
   h += '<button class="pdc-seg-btn'+(  _pdcState.pdMode==='score'?' active':'')+'" data-pm="score" type="button">Barre → pts</button>';
   h += '<button class="pdc-seg-btn'+(  _pdcState.pdMode==='lift' ?' active':'')+'" data-pm="lift"  type="button">Pts → barre</button>';
@@ -4769,7 +4775,7 @@ function pdcPanelDots() {
   h += '</div></div>';
   try { OH_profile = JSON.parse(localStorage.getItem('oh_profile')) || OH_profile; } catch(e) {}
   var _pp = (typeof OH_profile !== 'undefined' && OH_profile) ? OH_profile : {};
-  var _ppPoids = (_pp.poids && _pp.poids > 0) ? _pp.poids : 78.4;
+  var _ppPoids = (_pp.poids && _pp.poids > 0) ? _pp.poids : '';
   var _ppSexe  = _pp.sexe === 'F' ? 'F' : 'M';
   var _ppBadge = (_pp.poids > 0)
     ? '<span style="font-size:0.72rem;color:#00c896;font-weight:600;margin-left:6px">🔗 profil</span>'
@@ -4795,11 +4801,12 @@ function pdcPanelDots() {
   h += '<p class="pdc-err" id="pdc-pd-err" style="display:none"></p>';
   h += '</div>';
   h += '<div id="pdc-pd-team" class="pdc-card" style="'+(  _pdcState.pdMode!=='team'?'display:none':'')+'">';
+  h += '<p class="pdc-note" style="margin-bottom:8px">Une manche : la barre réussie de chaque athlète. Les valeurs affichées au départ sont un exemple, remplace-les.</p>';
   h += '<div class="pdc-tscroll"><table class="pdc-table" id="pdc-team-tbl"></table></div>';
   h += '<div class="pdc-big" id="pdc-team-out">—</div>';
   h += '<p class="pdc-err" id="pdc-team-err" style="display:none"></p>';
   h += '</div>';
-  h += '<div class="pdc-card pdc-note">Formule IPC reconstituée — précision au millième entre 42–130 kg. Officiel : <span class="pdc-sel">ipc-services.org/centre/tools/pdots</span></div>';
+  h += '<div class="pdc-card pdc-note">Mêmes coefficients que le calculateur officiel de l\'IPC : <span class="pdc-sel">ipc-services.org/centre/tools/pdots</span></div>';
   return h;
 }
 
@@ -5060,7 +5067,7 @@ function pdcRenderEst() {
   var maxEl=document.getElementById('pdc-max');
   if(maxEl) maxEl.innerHTML=isFinite(max)?pdcFmt(max)+'<small>kg</small>':'—';
   var noteEl=document.getElementById('pdc-max-note');
-  if(noteEl) noteEl.textContent=isFinite(max)?(ri===1?'Une seule répétition : c\'est ton max.':pdcFmtKg(load)+' kg × '+ri+' rép. → coefficient '+PDC_COEF[ri].toLocaleString('fr-FR',{minimumFractionDigits:3})):'';
+  if(noteEl) noteEl.textContent=isFinite(max)?(ri===1?'Une seule répétition : la charge est reprise telle quelle.':pdcFmtKg(load)+' kg × '+ri+' rép. → coefficient '+PDC_COEF[ri].toLocaleString('fr-FR',{minimumFractionDigits:3})):'';
   pdcDrawBar(pdcRound(max,s));
   pdcRenderEquiv(max,ri,s);
   // Sync target dans charges si on y va
@@ -5173,15 +5180,15 @@ function pdcRenderDotsCalc() {
   if(errEl){errEl.style.display=msg?'':'none';errEl.textContent=msg;}
   if(msg){outEl.textContent='—';if(noteEl)noteEl.textContent='';return;}
   var coef=pdcDotsCoef(sex,bw);
-  var warn=pdcRange(sex,bw)==='edge'?' <span class="pdc-warn">Hors plage vérifiée.</span>':'';
   if(isScore){
     var sc=pdcScore(sex,bw,v);
     outEl.innerHTML=pdcFmt(sc,3)+'<small>pts</small>';
-    if(noteEl) noteEl.innerHTML='Coef '+coef.toLocaleString('fr-FR',{maximumFractionDigits:5})+' · '+pdcCategory(sex,bw)+warn;
+    if(noteEl) noteEl.innerHTML='Coef '+coef.toLocaleString('fr-FR',{maximumFractionDigits:5})+' · '+pdcCategory(sex,bw);
   } else {
     var l=pdcLiftFor(sex,bw,v),whole=Math.ceil(l-1e-9);
+    if(whole>1&&pdcScore(sex,bw,whole-1)===Math.round(v*1000)/1000) whole--; // même arrondi que le calculateur officiel
     outEl.innerHTML=pdcFmt(l,1)+'<small>kg</small>';
-    if(noteEl) noteEl.innerHTML='Soit '+whole+' kg en essai = '+pdcFmt(pdcScore(sex,bw,whole),3)+' pts.'+warn;
+    if(noteEl) noteEl.innerHTML='Soit '+whole+' kg en essai = '+pdcFmt(pdcScore(sex,bw,whole),3)+' pts.';
   }
 }
 
@@ -7778,6 +7785,11 @@ function ohSeancesAfficherHistorique() {
 .pdc-panel.active { display: block; }
 .pdc-card { background: var(--white); border-radius: 14px; padding: 14px; margin-bottom: 12px; box-shadow: 0 1px 6px rgba(0,0,0,0.06); }
 .pdc-card-title { font-size: 0.7rem; font-weight: 800; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 10px; }
+.pdc-aide { background: var(--white); border-radius: 14px; margin-bottom: 12px; box-shadow: 0 1px 6px rgba(0,0,0,0.06); font-size: 0.95rem; line-height: 1.5; color: var(--text); }
+.pdc-aide summary { min-height: 48px; padding: 12px 14px; font-weight: 700; cursor: pointer; }
+.pdc-aide > div { padding: 0 14px 14px; }
+.pdc-aide p { margin: 0 0 8px; }
+.pdc-aide ul { margin: 0 0 8px; padding-left: 1.2rem; }
 .pdc-field { margin-bottom: 12px; }
 .pdc-label { display: block; font-size: 0.75rem; font-weight: 700; color: var(--muted); margin-bottom: 5px; }
 .pdc-input { width: 100%; min-height: 46px; border: 1.5px solid var(--border); border-radius: 10px; background: var(--bg); color: var(--text); font-size: 1rem; font-weight: 700; padding: 6px 12px; -webkit-appearance: none; }
