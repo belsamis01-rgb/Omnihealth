@@ -1300,7 +1300,7 @@ function ohInitWithSupabase() {
   <!-- ÉTAPE 2 : Corps -->
   <div class="ob-step" id="step-body">
     <h2 class="ob-step-title">Ton corps</h2>
-    <p class="ob-step-sub">Pour calculer ton IMC et tes besoins caloriques.</p>
+    <p class="ob-step-sub">Pour estimer tes besoins en calories.</p>
 
     <div class="input-group">
       <label class="input-label" for="ob-poids">Poids <span style="color:var(--red)">*</span></label>
@@ -1314,17 +1314,6 @@ function ohInitWithSupabase() {
       <div style="display:flex;align-items:center;gap:0.5rem">
         <input class="input-field" type="number" id="ob-taille" placeholder="175" min="50" max="250" inputmode="decimal" style="flex:1">
         <span style="font-size:0.82rem;color:var(--muted);font-weight:600;flex-shrink:0">cm</span>
-      </div>
-    </div>
-
-    <!-- Aperçu IMC en temps réel -->
-    <div id="imc-preview" style="display:none;background:var(--green-light);border-radius:var(--radius-md);padding:0.8rem 1rem;margin-top:0.5rem;border:1.5px solid var(--green)">
-      <div style="display:flex;align-items:center;gap:0.8rem">
-        <div style="font-size:1.8rem;font-weight:800;color:var(--green)" id="imc-preview-val">—</div>
-        <div>
-          <div style="font-size:0.72rem;text-transform:uppercase;letter-spacing:0.06em;color:var(--muted);font-weight:700">Ton IMC</div>
-          <div style="font-size:0.85rem;font-weight:700;color:var(--text)" id="imc-preview-cat">—</div>
-        </div>
       </div>
     </div>
 
@@ -1410,7 +1399,7 @@ function ohInitWithSupabase() {
   <!-- ÉTAPE 4 : Handicap (inclusif) -->
   <div class="ob-step" id="step-handicap">
     <h2 class="ob-step-title">As-tu des besoins spécifiques ?</h2>
-    <p class="ob-step-sub">Optionnel. Cela permet d'adapter les calculs et les recommandations à ta situation.</p>
+    <p class="ob-step-sub">Facultatif. En fauteuil ou après une amputation, l'app n'affiche pas l'IMC, qui ne convient pas. Les calories restent une estimation standard : en fauteuil, elle peut être trop haute.</p>
 
     <div class="ob-handicap-list" role="group" aria-label="Besoins spécifiques">
 
@@ -1422,6 +1411,7 @@ function ohInitWithSupabase() {
       <div class="oh-handicap-sub" id="sub-moteur">
         <label><input type="checkbox" class="oh-handicap-check" value="moteur-fauteuil"> Fauteuil roulant</label>
         <label><input type="checkbox" class="oh-handicap-check" value="moteur-bequilles"> Béquilles / canne</label>
+        <label><input type="checkbox" class="oh-handicap-check" value="moteur-amputation"> Amputation / prothèse</label>
         <label><input type="checkbox" class="oh-handicap-check" value="moteur-marche"> Difficultés de marche</label>
       </div>
 
@@ -1524,7 +1514,7 @@ function ohInitWithSupabase() {
       <div class="ob-done-stats" id="ob-done-stats">
         <div class="ob-done-stat">
           <div class="ds-val" id="done-imc">—</div>
-          <div class="ds-lbl">IMC</div>
+          <div class="ds-lbl" id="done-imc-lbl">IMC</div>
         </div>
         <div class="ob-done-stat">
           <div class="ds-val" id="done-kcal">—</div>
@@ -3229,13 +3219,6 @@ function ohApplyProfile() {
   for (var ni = 0; ni < nameEls.length; ni++) {
     nameEls[ni].textContent = OH_profile.prenom || 'toi';
   }
-  // Adapter l'activité pour handicap moteur
-  if (OH_profile.handicap && OH_profile.handicap.indexOf('moteur-fauteuil') !== -1) {
-    var actEls = document.querySelectorAll('.oh-activity-label');
-    for (var ai = 0; ai < actEls.length; ai++) {
-      actEls[ai].textContent = actEls[ai].textContent.replace('Pas', 'Poussees');
-    }
-  }
   // Rendre la page aujourd'hui
   if (typeof ohTodayRender === 'function') {
     setTimeout(ohTodayRender, 50);
@@ -4143,24 +4126,11 @@ function ohMoiRender() {
     var poids   = p.poids || '&#8212;';
     var objLabel = objLabels[p.objectif] || 'Non d&#233;fini';
 
-    var handicapBtnHTML = '';
-    if (p.handicap && p.handicap.length) {
-      handicapBtnHTML = '<button type="button" style="' + _BTN + '" onclick="ohToast(\'Accessibilite activee\')">'
-        + '<div style="' + _ICO + 'background:#ede9fe"><span>&#9855;&#65039;</span></div>'
-        + '<div style="' + _LBL + '">Accessibilit&#233; activ&#233;e</div>'
-        + '<span style="font-size:0.7rem;background:#ede9fe;color:#7c3aed;border-radius:99px;padding:0.2rem 0.55rem;font-weight:700">Adapt&#233;</span>'
-        + '</button>';
-    }
-
-    // Calcul IMC couleur
-    var imcNum = parseFloat(p.imc);
-    var imcColor = '#1a1d2e';
-    if (!isNaN(imcNum)) {
-      if (imcNum < 18.5) imcColor = '#3b82f6';
-      else if (imcNum < 25) imcColor = '#00c896';
-      else if (imcNum < 30) imcColor = '#f59e0b';
-      else imcColor = '#ef4444';
-    }
+    var mobTxt = ohMobiliteTxt(p.handicap), sansImc = ohSansImc(p);
+    var handicapBtnHTML = '<button type="button" style="' + _BTN + '" onclick="ohEditMobilite()">'
+      + '<div style="' + _ICO + 'background:#ede9fe"><span>&#9855;&#65039;</span></div>'
+      + '<div style="' + _LBL + '">Ma mobilité et mes besoins' + (mobTxt ? '<span style="display:block;font-size:0.82rem;font-weight:500;color:#4a5068">' + mobTxt + '</span>' : '') + '</div>'
+      + '<span style="' + _ARR + '">&#8250;</span></button>';
 
     // ── Récap streak style Yazio ──
     var streakMoi = 0;
@@ -4191,8 +4161,8 @@ function ohMoiRender() {
       +   '</div>'
       +   '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:0.6rem;margin-top:1.2rem">'
       +     '<div style="background:rgba(255,255,255,0.1);border-radius:14px;padding:0.8rem;text-align:center">'
-      +       '<div style="font-size:1.3rem;font-weight:800;color:#fff">' + imc + '</div>'
-      +       '<div style="font-size:0.62rem;color:rgba(255,255,255,0.55);text-transform:uppercase;letter-spacing:0.06em;margin-top:0.1rem">IMC</div>'
+      +       '<div style="font-size:1.3rem;font-weight:800;color:#fff">' + (sansImc ? (+p.taille > 0 ? p.taille : '—') : imc) + '</div>'
+      +       '<div style="font-size:0.62rem;color:rgba(255,255,255,0.55);text-transform:uppercase;letter-spacing:0.06em;margin-top:0.1rem">' + (sansImc ? 'cm' : 'IMC') + '</div>'
       +     '</div>'
       +     '<div style="background:rgba(255,255,255,0.1);border-radius:14px;padding:0.8rem;text-align:center">'
       +       '<div style="font-size:1.3rem;font-weight:800;color:#fff">' + (+p.poids > 0 ? ohPoidsFmt(+p.poids) : '—') + '</div>'
@@ -4274,6 +4244,32 @@ var _BTNLAST = 'display:flex;width:100%;align-items:center;gap:0.75rem;backgroun
 var _ICO = 'width:38px;height:38px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:1.1rem;flex-shrink:0;';
 var _LBL = 'flex:1;font-size:0.88rem;font-weight:600;color:#1a1d2e;';
 var _ARR = 'color:#ccc;font-size:1.1rem;';
+
+// ── Mobilité et besoins ──
+var OH_BESOINS = [['moteur-fauteuil','Fauteuil roulant'],['moteur-bequilles','Béquilles ou canne'],['moteur-amputation','Amputation ou prothèse'],['moteur-marche','Difficultés de marche'],
+  ['visuel','Déficience visuelle'],['auditif','Déficience auditive'],['psychique','Trouble psychique ou cognitif']];
+// L'IMC compare un poids à une taille chez une personne debout : on ne l'affiche pas en fauteuil, après une amputation, ou si la mobilité réduite n'est pas précisée
+function ohSansImc(p) {
+  var h = (p && p.handicap) || [], motrice = h.filter(function(x) { return /^moteur-/.test(x); });
+  return h.indexOf('moteur-fauteuil') >= 0 || h.indexOf('moteur-amputation') >= 0 || (h.indexOf('moteur') >= 0 && !motrice.length);
+}
+function ohMobiliteTxt(h) {
+  h = h || [];
+  var t = OH_BESOINS.filter(function(b) { return h.indexOf(b[0]) >= 0; }).map(function(b) { return b[1]; }).join(', ');
+  return t || (h.indexOf('moteur') >= 0 ? 'Mobilité réduite' : '');
+}
+function ohEditMobilite() {
+  var h = (OH_profile && OH_profile.handicap) || [];
+  ohMoiModal('Ma mobilité et mes besoins', '<div style="padding:0.2rem 0 0.8rem">' + OH_BESOINS.map(function(b) {
+      return '<label class="mob-l"><input type="checkbox" class="mob-c" value="' + b[0] + '"' + (h.indexOf(b[0]) >= 0 ? ' checked' : '') + '>' + b[1] + '</label>';
+    }).join('') + '<p class="pr-txt" style="margin-top:10px">En fauteuil ou après une amputation, l\'app n\'affiche pas l\'IMC. Les calories restent une estimation standard : en fauteuil, elle peut être trop haute.</p></div>',
+    function() {
+      var v = [].slice.call(document.querySelectorAll('.mob-c:checked')).map(function(x) { return x.value; });
+      if (v.some(function(x) { return /^moteur-/.test(x); })) v.unshift('moteur');
+      var p = OH_profile || {}, up = {}; for (var k in p) up[k] = p[k];
+      up.handicap = v; ohProfileSave(up); ohMoiRender(); ohToast('Enregistré ✓');
+    }, 'Enregistrer');
+}
 
 // ── Recalcul nutGoal ─────────────────────────────
 function ohRecalcNutGoal(p) {
@@ -4647,34 +4643,7 @@ function ohSwitchPage(id) {
 }
 function ohNutritionRender() { ohTodayRender('nutrition'); }
 
-// ── IMC PREVIEW EN TEMPS REEL (onboarding) ──
-function ohUpdateImcPreview() {
-  var poidsEl  = document.getElementById('ob-poids');
-  var tailleEl = document.getElementById('ob-taille');
-  var preview  = document.getElementById('imc-preview');
-  if (!preview) return;
-  var p = poidsEl  ? parseFloat(poidsEl.value)  : 0;
-  var t = tailleEl ? parseFloat(tailleEl.value) : 0;
-  if (!p || !t || p < 20 || t < 50) { preview.style.display = 'none'; return; }
-  var tm = t / 100;
-  var imc = Math.round(p / (tm * tm) * 10) / 10;
-  var cats = [
-    [16.5,'Maigreur severe'],[17,'Maigreur moderee'],[18.5,'Maigreur legere'],
-    [25,'Corpulence normale'],[30,'Surpoids'],[35,'Obesite moderee'],
-    [40,'Obesite severe'],[Infinity,'Obesite morbide']
-  ];
-  var cat = null;
-  for (var ci = 0; ci < cats.length; ci++) {
-    if (imc < cats[ci][0]) { cat = cats[ci]; break; }
-  }
-  var valEl = document.getElementById('imc-preview-val');
-  var catEl = document.getElementById('imc-preview-cat');
-  if (valEl) valEl.textContent = imc;
-  if (catEl) catEl.textContent = cat ? cat[1] : '—';
-  preview.style.display = 'block';
-}
 document.addEventListener('input', function(e) {
-  if (e.target.id === 'ob-poids' || e.target.id === 'ob-taille') ohUpdateImcPreview();
   if (e.target.id === 'ob-prenom') {
     var greet = document.getElementById('today-greeting');
     if (greet && e.target.value) greet.textContent = 'Bonjour ' + e.target.value + ' 👋';
@@ -4712,9 +4681,11 @@ window.ohCompleteOnboarding = function() {
     var dImc  = document.getElementById('done-imc');
     var dKcal = document.getElementById('done-kcal');
     var dObj  = document.getElementById('done-objectif');
-    if (dImc)  dImc.textContent  = OH_profile.imc || '—';
+    var sans = ohSansImc(OH_profile), lbl = document.getElementById('done-imc-lbl');
+    if (dImc)  dImc.textContent  = (sans ? OH_profile.taille : OH_profile.imc) || '—';
+    if (lbl)   lbl.textContent   = sans ? 'cm' : 'IMC';
     if (dKcal) dKcal.textContent = (OH_profile.nutGoal && OH_profile.nutGoal.kcal) ? OH_profile.nutGoal.kcal : '—';
-    var objLabels = { perte:'Perte', equilibre:'Equilibre', prise:'Masse', sante:'Sante' };
+    var objLabels = { perte:'Perte', equilibre:'Équilibre', prise:'Masse', sante:'Santé' };
     if (dObj) dObj.textContent = objLabels[OH_profile.objectif] || '—';
   }
 };
@@ -8219,6 +8190,8 @@ function ohSeancesAfficherHistorique() {
 .rch-mots { display: flex; gap: 0; overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 0 -0.75rem 8px; padding: 0 0.5rem; scrollbar-width: none; } .rch-mots::-webkit-scrollbar { display: none; } .rch-mots .rch-sug { flex: 0 0 auto; }
 .rch-sug { background: #fff; border: none; border-radius: 22px; min-height: 44px; padding: 0 16px; margin: 4px; font: 600 0.92rem var(--font); color: #1a1d2e; cursor: pointer; }
 /* Aujourd'hui (B-05) */
+.mob-l { display: flex; align-items: center; gap: 12px; min-height: 48px; font-size: 1rem; font-weight: 600; color: #1a1d2e; border-bottom: 1px solid #f0f2f5; } .mob-l input { width: 24px; height: 24px; accent-color: #047857; flex: 0 0 auto; }
+#oh-moi-modal .pr-txt { color: #4a5068; }
 .auj-w, .auj-r { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .auj-b { min-height: 44px; padding: 0 16px; border: 0; border-radius: 12px; background: var(--border); color: var(--text); font: 700 0.95rem var(--font); cursor: pointer; }
 .auj-b.plein { background: #047857; color: #fff; }
