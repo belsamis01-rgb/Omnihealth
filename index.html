@@ -1252,24 +1252,13 @@ function ohInitWithSupabase() {
     <div class="ob-progress-lbl" id="onboarding-progress-lbl"></div>
   </div>
 
-  <!-- ÉTAPE 0 : Bienvenue -->
-  <div class="ob-step" id="step-welcome" style="display:flex">
-    <div class="ob-hero animate-in">
-      <div class="ob-hero-icon">🌿</div>
-      <h1 class="ob-hero-title">Bienvenue sur<br><span>OmniHealth</span></h1>
-      <p class="ob-hero-sub">Ton compagnon santé pensé pour tout le monde. Prends 2 minutes pour personnaliser ton expérience.</p>
-    </div>
-    <div class="ob-nav" style="margin-top:auto">
-      <button class="ob-btn-next" onclick="ohNext()" type="button" aria-label="Commencer">
-        Commencer 🚀
-      </button>
-    </div>
-  </div>
+  <!-- ÉTAPE 0 : accueil et chapitre « Toi » (dessinés par ohToiDraw) -->
+  <div class="ob-step toi" id="step-welcome" style="display:flex"></div>
 
   <!-- ÉTAPE 1 : Identité -->
   <div class="ob-step" id="step-identity">
-    <h2 class="ob-step-title">Qui es-tu ?</h2>
-    <p class="ob-step-sub">Quelques infos pour personnaliser tes calculs.</p>
+    <h2 class="ob-step-title">Ton âge et ton sexe</h2>
+    <p class="ob-step-sub">La formule des calories a besoin des deux.</p>
 
     <div class="ob-sexe-grid" role="group" aria-label="Sexe biologique">
       <button class="oh-sexe-btn" type="button" data-val="H" onclick="ohSelectSexe(this)" aria-pressed="false">
@@ -1282,10 +1271,6 @@ function ohInitWithSupabase() {
       </button>
     </div>
 
-    <div class="input-group">
-      <label class="input-label" for="ob-prenom">Prénom (optionnel)</label>
-      <input class="input-field" type="text" id="ob-prenom" placeholder="ex : Alex" autocomplete="given-name">
-    </div>
     <div class="input-group">
       <label class="input-label" for="ob-age">Âge <span style="color:var(--red)">*</span></label>
       <input class="input-field" type="number" id="ob-age" placeholder="30" min="10" max="120" inputmode="numeric">
@@ -3018,10 +3003,11 @@ function ohOnboardingInit() {
 function ohShowOnboarding() {
   const overlay = document.getElementById('onboarding-overlay');
   // Questionnaire déjà en cours : ne pas le renvoyer à la première étape
-  if (overlay && overlay.style.display === 'flex' && OH_currentStep > 0) return;
+  if (overlay && overlay.style.display === 'flex' && (OH_currentStep > 0 || (_toi && _toi.i >= 0))) return;
   if (overlay) overlay.style.display = 'flex';
   var bm = document.getElementById('ob-barre-max');
   if (bm && OH_profile && OH_profile.barreMax > 0 && !bm.value) bm.value = OH_profile.barreMax;
+  _toi = { i: -1, solo: false, a: ohToiDepart() };
   ohGoToStep(0);
 }
 
@@ -3037,7 +3023,8 @@ function ohGoToStep(idx) {
     var _sel = document.getElementById(OH_ONBOARDING_STEPS[_si]);
     if (_sel) _sel.style.display = _si === idx ? 'flex' : 'none';
   }
-  ohUpdateProgress(idx);
+  if (idx === 0) ohToiDraw(); else ohUpdateProgress(idx);
+  var ov = document.getElementById('onboarding-overlay'); if (ov) ov.scrollTop = 0;
 }
 
 function ohNext() {
@@ -3049,16 +3036,212 @@ function ohNext() {
 }
 
 function ohBack() {
+  if (OH_currentStep === 1 && _toi) _toi.i = ohToiListe().length - 1; // retour à la fin du chapitre « Toi »
   if (OH_currentStep > 0) ohGoToStep(OH_currentStep - 1);
 }
 
 function ohUpdateProgress(idx) {
-  const total = OH_ONBOARDING_STEPS.length - 1; // sans l'écran done
-  const pct   = Math.round((idx / total) * 100);
+  var qs = ohToiListe().filter(function(q) { return q.t !== 'info'; }).length, solo = _toi && _toi.solo;
+  const total = qs + (solo ? 0 : OH_ONBOARDING_STEPS.length - 2); // questions « Toi » + étapes suivantes
+  var n = idx > 0 ? qs + idx : ohToiListe().slice(0, _toi.i + 1).filter(function(q) { return q.t !== 'info'; }).length;
+  const pct = Math.min(100, Math.round(n / total * 100));
+  var boite = document.querySelector('.ob-progress'); if (boite) boite.style.display = (idx === 0 && _toi.i < 0) ? 'none' : '';
   const bar   = document.getElementById('onboarding-progress-fill');
   const lbl   = document.getElementById('onboarding-progress-lbl');
   if (bar) bar.style.width = pct + '%';
-  if (lbl) lbl.textContent = idx < total ? ('Etape ' + (idx + 1) + ' sur ' + total) : '';
+  if (lbl) lbl.textContent = idx > 0 && idx >= OH_ONBOARDING_STEPS.length - 1 ? '' : 'Question ' + n + ' sur ' + total;
+}
+
+// ── B-18 : chapitre « Toi » ──
+var OH_TOI = {
+  but: [['mieux', 'Me sentir mieux au quotidien'], ['manger', 'Mieux manger'], ['force', 'Gagner en force'], ['muscle', 'Prendre du muscle'], ['poids', 'Perdre du poids'], ['reprise', 'Reprendre en douceur'], ['echeance', 'Préparer une échéance']],
+  succes: [['energie', 'J\'ai plus d\'énergie'], ['gestes', 'Les gestes du quotidien sont plus faciles'], ['lourd', 'Je soulève plus lourd'], ['corps', 'Je me sens bien dans mon corps'], ['tenir', 'Je m\'y tiens, tout simplement']],
+  frein: [['temps', 'Le manque de temps'], ['debut', 'Je ne savais pas par où commencer'], ['douleur', 'La douleur ou la fatigue'], ['lieux', 'Des lieux peu accessibles'], ['apps', 'Des apps pas faites pour moi'], ['lache', 'J\'ai lâché au bout de quelques semaines'], ['rien', 'Rien de particulier']],
+  moment: [['compet', 'Une compétition'], ['vacances', 'Des vacances'], ['fete', 'Une fête de famille ou un mariage'], ['sante', 'Une opération ou une convalescence'], ['defi', 'Un défi personnel'], ['rien', 'Rien de précis']]
+};
+var OH_MOMENT_NOM = { vacances: 'Mes vacances', fete: 'Le jour de fête', sante: 'Opération ou convalescence', defi: 'Mon défi' };
+var _toi = { i: -1, solo: false, a: {} }, _toiT = 0;
+function ohToiNom(liste, k) { var l = OH_TOI[liste]; for (var i = 0; i < l.length; i++) if (l[i][0] === k) return l[i][1]; return ''; }
+function ohToiDepart() {
+  var p = OH_profile || {}, t = p.toi || {}, m = p.moment || {}, c = musLoadCompet(), mt = m.t || (c.date && p.done ? 'compet' : '');
+  return { prenom: p.prenom || '', but: (t.but || []).slice(), succes: t.succes || '', frein: (t.frein || []).slice(), moment: mt, date: (mt === 'compet' ? c.date : m.date) || '' };
+}
+function ohToiListe() {
+  var a = (_toi && _toi.a) || {};
+  return [
+    { id: 'prenom', t: 'text', q: 'Comment veux-tu qu\'on t\'appelle ?', s: '' },
+    { id: 'but', t: 'many', max: 3, q: 'Qu\'est-ce que tu viens chercher ici ?', s: 'Choisis jusqu\'à 3 réponses.' },
+    { id: 'succes', t: 'one', q: 'Dans 3 mois, qu\'est-ce qui te ferait dire « ça marche » ?', s: '' },
+    { id: 'frein', t: 'many', q: 'Jusqu\'ici, qu\'est-ce qui t\'a compliqué la tâche ?', s: 'Plusieurs réponses possibles. Ce n\'est jamais une question de volonté seule.' },
+    { id: 'moment', t: 'one', q: 'As-tu un moment en vue ?', s: '' },
+    { id: 'date', t: 'date', q: 'C\'est pour quand ?', s: 'Même approximatif, ça aide.', si: a.moment && a.moment !== 'rien' },
+    { id: 'fin', t: 'info' }
+  ].filter(function(q) { return q.si === undefined || q.si; });
+}
+function ohToiPret(q) {
+  var v = _toi.a[q.id];
+  if (q.t === 'date') return !!v && musDaysTo(v) >= 0;
+  return q.t === 'info' || !!(v && v.length);
+}
+function ohToiDraw(focus) {
+  var box = document.getElementById('step-welcome'), L = ohToiListe(), a = _toi.a, q = L[_toi.i], h = ''; if (!box) return;
+  if (_toi.i < 0) {
+    h = '<img class="toi-img" src="accueil.jpg" width="864" height="780" onerror="this.remove()" alt="Cinq personnes d\'âges et de corpulences variés rient et partagent un repas dans une salle de sport : une femme en fauteuil roulant, un homme avec une prothèse de jambe et trois personnes assises sur un banc.">'
+      + '<div class="toi-h"><p><b>OmniHealth</b></p><h1 tabindex="-1">On apprend à te connaître, et l\'app s\'adapte à toi</h1><p>Quel que soit ton corps, ton âge ou ton niveau.</p></div>'
+      + '<div class="toi-c"><p>D\'abord ce qui compte pour toi, puis ton corps et ton activité. Tu pourras modifier tes réponses dans Moi.</p><p class="toi-s">Elles sont enregistrées dans ton compte et servent à régler l\'app pour toi.</p></div>'
+      + '<div class="toi-f"><button type="button" class="toi-go" data-toi="go">C\'est parti</button></div>';
+  } else {
+    var info = q.t === 'info', sup = '';
+    h = '<div class="toi-h"><button type="button" class="toi-b" data-toi="back" aria-label="' + (_toi.solo && !_toi.i ? 'Fermer sans enregistrer' : 'Question précédente') + '">' + (_toi.solo && !_toi.i ? '✕' : '←') + '</button><p><b>Toi</b></p><h1 tabindex="-1">'
+      + (info ? 'Merci' + (a.prenom ? ' ' + musEsc(a.prenom) : '') + '. On part de ce qui compte pour toi.' : q.q) + '</h1>' + (q.s ? '<p>' + q.s + '</p>' : '') + '</div><div class="toi-c">';
+    if (info) {
+      h += '<p class="toi-g">' + (a.succes ? 'Ton repère : « ' + ohToiNom('succes', a.succes) + ' ». Tu le retrouveras sur l\'écran Aujourd\'hui.' : 'Tu pourras choisir ton repère plus tard, dans Moi.') + '</p>'
+        + '<p class="toi-g">' + (a.frein.indexOf('apps') >= 0 ? 'Les autres apps n\'étaient pas faites pour toi. Ici, dis-nous comment tu te déplaces : l\'app masque l\'IMC quand il n\'a pas de sens, et te dit quand une estimation est moins fiable.'
+          : a.frein.length && a.frein[0] !== 'rien' ? 'Chaque jour, un conseil tiendra compte de ce qui t\'a compliqué la tâche.' : 'Rien n\'est figé : tu avances à ton rythme.') + '</p>';
+    } else if (q.t === 'text') h += '<label class="toi-l" for="ob-prenom">Prénom ou surnom<input id="ob-prenom" type="text" maxlength="30" autocomplete="given-name" value="' + musEsc(a.prenom) + '"></label>';
+    else if (q.t === 'date') h += '<label class="toi-l" for="toi-date">Date<input id="toi-date" type="date" min="' + musDateKey() + '" value="' + musEsc(a.date) + '"></label><p class="toi-s" id="toi-err" role="status"></p>';
+    else {
+      var many = q.t === 'many';
+      h += '<div class="toi-o" role="' + (many ? 'group' : 'radiogroup') + '" aria-label="' + musEsc(q.q) + '">' + OH_TOI[q.id].map(function(o) {
+        var on = many ? a[q.id].indexOf(o[0]) >= 0 : a[q.id] === o[0];
+        return '<button type="button" data-v="' + o[0] + '" class="' + (many ? 'm' : '') + '" ' + (many ? 'aria-pressed="' + on + '"' : 'role="radio" aria-checked="' + on + '"') + '><span>' + o[1] + '</span><em aria-hidden="true">✓</em></button>';
+      }).join('') + '</div>';
+    }
+    if (!info && !_toi.solo) sup = '<button type="button" class="toi-sk" data-toi="skip">Passer cette question</button>';
+    h += '</div><div class="toi-f"><button type="button" class="toi-go" data-toi="go"' + (_toi.solo && q.t !== 'date' || ohToiPret(q) ? '' : ' disabled') + '>' + (info && _toi.solo ? 'Enregistrer' : 'Continuer') + '</button>' + sup + '</div>';
+  }
+  box.innerHTML = h; ohUpdateProgress(0);
+  if (focus) { var ov = document.getElementById('onboarding-overlay'); if (ov) ov.scrollTop = 0; box.querySelector('h1').focus({ preventScroll: true }); }
+}
+function ohToiAvance(d) {
+  var L = ohToiListe();
+  if (d > 0 && _toi.i >= L.length - 1) { ohToiFin(); return; }
+  if (d < 0 && _toi.solo && _toi.i <= 0) { ohToiFermer(); return; }
+  _toi.i = Math.max(-1, _toi.i + d); ohToiDraw(true);
+}
+// Depuis Moi ou un widget : le chapitre seul, sur une copie des réponses
+function ohToiOuvrir(id) {
+  _toi = { i: 0, solo: true, a: ohToiDepart() }; OH_currentStep = 0;
+  if (id) { var L = ohToiListe(); for (var i = 0; i < L.length; i++) if (L[i].id === id) _toi.i = i; }
+  document.getElementById('onboarding-overlay').style.display = 'flex'; ohGoToStep(0);
+}
+function ohToiFermer() { ohHideOnboarding(); _toi = { i: -1, solo: false, a: {} }; }
+function ohToiEcrire(p, a, nouveau) {
+  var ids = Array.isArray(p.aujWidgets) ? p.aujWidgets.slice() : null, av = p.toi || {}, am = (p.moment || {}).t;
+  p.prenom = a.prenom.replace(/[<>&"]/g, '').replace(/\s+/g, ' ').trim();
+  p.toi = { but: a.but, succes: a.succes, frein: a.frein };
+  if (a.moment === 'compet') { p.moment = { t: 'compet' }; var c = musLoadCompet(); if (a.date) c.date = a.date; p.compet = c; musSet('oh_muscu_compet', c); }
+  else if (a.moment) p.moment = a.moment === 'rien' ? { t: 'rien' } : { t: a.moment, nom: am === a.moment ? (p.moment.nom || '') : '', date: a.date || '' };
+  // Widgets : on ajoute ce que la personne vient de choisir, sans toucher au reste
+  var plus = [], has = function(k) { return a.but.indexOf(k) >= 0; };
+  if (a.succes && a.succes !== av.succes) plus.push('repere');
+  if (a.moment && a.moment !== am) { if (a.moment === 'compet') plus.push('compet'); else if (a.moment !== 'rien') plus.push('moment'); }
+  if (nouveau && has('poids')) plus.push('poids');
+  if (nouveau && (has('force') || has('muscle'))) plus.push('semaine');
+  if (plus.length || a.moment === 'rien') {
+    ids = ids || OH_AUJ_DEPART.slice();
+    for (var i = 0; i < plus.length; i++) if (ids.indexOf(plus[i]) < 0) ids.push(plus[i]);
+    if (a.moment === 'rien' || a.moment === 'compet') ids = ids.filter(function(x) { return x !== 'moment'; });
+    p.aujWidgets = ids;
+  }
+  return p;
+}
+function ohToiFin() {
+  var solo = _toi.solo, p = {}, k, a = _toi.a; for (k in (OH_profile || {})) p[k] = OH_profile[k];
+  ohToiEcrire(p, a, !solo);
+  if (solo) { ohProfileSave(p); ohToiFermer(); ohApplyProfile(); if (typeof ohMoiRender === 'function') ohMoiRender(); ohToast('Enregistré ✓'); return; }
+  OH_profile = p; try { localStorage.setItem('oh_profile', JSON.stringify(p)); } catch(e) {}
+  // L'objectif de l'étape 5 est proposé d'après ces réponses ; un choix fait à la main n'est pas remplacé
+  var act = document.querySelector('.oh-objectif-btn.active'), po = a.but.indexOf('poids') >= 0, mu = a.but.indexOf('muscle') >= 0, v = po && !mu ? 'perte' : mu && !po ? 'prise' : !po && !mu && a.but.length ? 'sante' : '';
+  if (!act || act.dataset.val === _toi.auto) { if (act) act.classList.remove('active'); var b = v && document.querySelector('.oh-objectif-btn[data-val="' + v + '"]'); _toi.auto = v; if (b) b.click(); }
+  ohGoToStep(1);
+}
+document.addEventListener('click', function(ev) {
+  var b = ev.target.closest && ev.target.closest('#step-welcome button'); if (!b) return;
+  var q = ohToiListe()[_toi.i], x = b.dataset.toi, v = b.dataset.v, a = _toi.a; clearTimeout(_toiT);
+  if (x === 'go') ohToiAvance(1);
+  else if (x === 'back') ohToiAvance(-1);
+  else if (x === 'skip') { a[q.id] = q.t === 'many' ? [] : ''; if (q.id === 'moment') a.date = ''; ohToiAvance(1); }
+  else if (v) {
+    if (q.t === 'many') {
+      var l = a[q.id], i = l.indexOf(v);
+      if (i >= 0) l.splice(i, 1); else if (v === 'rien') l = ['rien']; else { l = l.filter(function(y) { return y !== 'rien'; }); l.push(v); if (q.max && l.length > q.max) { l.pop(); ohToast('3 réponses au maximum'); } }
+      a[q.id] = l; ohToiDraw();
+    } else {
+      if (q.id === 'moment' && a.moment !== v) a.date = v === 'compet' ? musLoadCompet().date : '';
+      a[q.id] = v; ohToiDraw(); if (ev.detail) _toiT = setTimeout(function() { ohToiAvance(1); }, 300);
+    }
+    var f = document.querySelector('#step-welcome [data-v="' + v + '"]'); if (f) f.focus({ preventScroll: true });
+  }
+});
+document.addEventListener('input', function(ev) {
+  var id = ev.target.id; if (id !== 'ob-prenom' && id !== 'toi-date') return;
+  var q = ohToiListe()[_toi.i]; if (!q) return;
+  _toi.a[q.id] = ev.target.value.trim();
+  var go = document.querySelector('#step-welcome .toi-go'), ok = ohToiPret(q); if (go) go.disabled = !(ok || (_toi.solo && q.t !== 'date'));
+  var er = document.getElementById('toi-err'); if (er) er.textContent = !ok && _toi.a.date ? 'Choisis une date à venir.' : '';
+});
+document.addEventListener('keydown', function(ev) { if (ev.key === 'Enter' && ev.target.id === 'ob-prenom') { var g = document.querySelector('#step-welcome .toi-go'); if (g && !g.disabled) g.click(); } });
+function ohToiCompteTxt() { var t = (OH_profile || {}).toi; return t && t.but && t.but.length ? t.but.map(function(k) { return ohToiNom('but', k); }).filter(Boolean).join(', ') : 'À compléter quand tu veux'; }
+
+// Conseil du jour, choisi d'après ce qui a compliqué la tâche
+var OH_CONSEILS = {
+  temps:   ['Dix minutes comptent', 'Un exercice et deux séries, c\'est déjà une séance.', 'Ouvrir Entraînement', "ohSwitchPage('muscu')"],
+  debut:   ['Commence par une seule chose', 'Note un repas aujourd\'hui, n\'importe lequel. Le reste viendra après.', 'Ouvrir Nutrition', "ohSwitchPage('nutrition')"],
+  douleur: ['Écoute ton corps', 'Les jours difficiles, fais plus court ou repose-toi. Une douleur qui dure se montre à un professionnel de santé.', '', ''],
+  lieux:   ['Entraîne-toi là où tu es', 'Dans la liste des exercices, filtre par matériel pour ne voir que ce que tu as sous la main.', 'Ouvrir Entraînement', "ohSwitchPage('muscu')"],
+  apps:    ['L\'app s\'adapte à toi', 'Vérifie tes réglages de mobilité, et garde sur cet écran seulement ce qui te sert.', 'Mes réglages de mobilité', 'ohEditMobilite()'],
+  lache:   ['Vise petit cette semaine', 'Une seule séance suffit pour garder le fil. Manquer un jour n\'efface rien.', 'Ouvrir Entraînement', "ohSwitchPage('muscu')"]
+};
+function ohConseil() {
+  var f = (((OH_profile || {}).toi || {}).frein || []).filter(function(k) { return OH_CONSEILS[k]; }), j = musDateKey();
+  if (!f.length || localStorage.getItem('oh_conseil_vu') === j) return '';
+  var d = j.split('-'), c = OH_CONSEILS[f[Math.floor(Date.UTC(+d[0], +d[1] - 1, +d[2]) / 86400000) % f.length]];
+  return '<div class="oh-today-card pr-card"><h2 class="pr-titre">' + c[0] + '</h2><p class="pr-txt">' + c[1] + '</p>'
+    + (c[2] ? '<button type="button" class="sp-btn" onclick="ohConseilVu();' + c[3] + '">' + c[2] + '</button>' : '') + '<button type="button" class="toi-sk" onclick="ohConseilVu()">C\'est noté</button></div>';
+}
+function ohConseilVu() { try { localStorage.setItem('oh_conseil_vu', musDateKey()); } catch(e) {} ohTodayRender('today'); }
+
+// Widget « Mon moment » : tout ce qui n'est pas une compétition (Musculation ne l'utilise pas)
+function ohAujMoment() {
+  var m = (OH_profile || {}).moment || {}, nom = OH_MOMENT_NOM[m.t], j = m.date ? musDaysTo(m.date) : NaN;
+  if (!nom) return '<div class="oh-today-card pr-card"><h2 class="pr-titre">Mon moment</h2><p class="pr-txt">Vacances, mariage, défi : choisis ce que tu attends.</p><button type="button" class="sp-btn" onclick="ohToiOuvrir(\'moment\')">Choisir mon moment</button></div>';
+  return '<div class="oh-today-card pr-card"><h2 class="pr-titre">' + musEsc(m.nom || nom) + '</h2>'
+    + (!isFinite(j) ? '<p class="pr-txt">Ajoute la date pour lancer le décompte.</p>' : j < 0 ? '<p class="pr-txt">C\'était le ' + ohJourCourt(m.date) + '. Tu peux choisir le prochain.</p>'
+      : '<div class="pr-val">' + (j === 0 ? 'Aujourd\'hui' : j === 1 ? 'Demain' : j + ' <span>jours</span>') + '</div><p class="pr-txt">Le ' + ohJourCourt(m.date) + '</p>')
+    + '<button type="button" class="sp-btn" onclick="' + (j < 0 ? 'ohToiOuvrir(\'moment\')' : 'ohMomentEdit()') + '">' + (j < 0 ? 'Choisir le prochain' : 'Modifier') + '</button></div>';
+}
+function ohMomentEdit() {
+  var m = (OH_profile || {}).moment || {};
+  ohMoiModal('Mon moment', '<div style="padding:0.4rem 0 0.8rem">' + _formRow('Nom (optionnel)', 'text', 'mo-nom', musEsc(m.nom || ''), OH_MOMENT_NOM[m.t] || '') + _formRow('Date', 'date', 'mo-date', m.date || '', '') + '</div>', function() {
+    var d = document.getElementById('mo-date').value; if (d && !isFinite(musDaysTo(d))) { ohToast('Moment non enregistré : la date n\'est pas valide'); return; }
+    var p = {}; for (var k in OH_profile) p[k] = OH_profile[k];
+    p.moment = { t: m.t, nom: String(document.getElementById('mo-nom').value).replace(/\s+/g, ' ').trim().slice(0, 60), date: d };
+    ohProfileSave(p); ohPoidsRefresh(); ohToast('Moment enregistré ✓');
+  }, 'Enregistrer');
+}
+// Widget « Mon repère » : ce que la personne a choisi pour dire « ça marche »
+var OH_REPERE_Q = { energie: 'Par rapport à la semaine dernière, ton énergie ?', gestes: 'Par rapport à la semaine dernière, les gestes du quotidien ?', corps: 'Par rapport à la semaine dernière, comment te sens-tu dans ton corps ?' };
+var OH_REPERE_R = [[-1, 'Moins bien'], [0, 'Pareil'], [1, 'Mieux']];
+function ohAujRepere() {
+  var p = OH_profile || {}, k = (p.toi || {}).succes, t = musDateKey(), h = '<div class="oh-today-card pr-card"><h2 class="pr-titre">' + (k ? ohToiNom('succes', k) : 'Mon repère') + '</h2>';
+  if (!k) return h + '<p class="pr-txt">Choisis ce qui te ferait dire « ça marche ».</p><button type="button" class="sp-btn" onclick="ohToiOuvrir(\'succes\')">Choisir mon repère</button></div>';
+  if (k === 'lourd') {
+    var r = ohRecords().filter(function(x) { return /^\d{4}-\d{2}-\d{2}$/.test(x.date || ''); }).sort(function(x, y) { return x.date < y.date ? 1 : x.date > y.date ? -1 : 0; })[0];
+    return h + (r ? '<p class="pr-txt">Dernier record : <b>' + musEsc(r.nom) + '</b>, ' + musFmt(r.kg) + ' kg × ' + musFmt(r.reps) + ' le ' + ohJourCourt(r.date) + '</p>' : '<p class="pr-txt">Termine une séance de musculation pour voir ton premier record ici.</p>') + '</div>';
+  }
+  if (k === 'tenir') {
+    var n = 0; for (var i = 0; i < 4; i++) if (ohSportWeek(musAddDays(t, -7 * i)).n) n++;
+    return h + '<div class="pr-val">' + n + ' <span>semaine' + (n > 1 ? 's' : '') + ' active' + (n > 1 ? 's' : '') + ' sur 4</span></div><p class="pr-txt">Une seule séance suffit pour qu\'une semaine compte.</p></div>';
+  }
+  var sem = musMonday(t), l = (p.reperes || []).filter(function(x) { return x.k === k; }), now = l.filter(function(x) { return x.s === sem; })[0], mx = l.filter(function(x) { return x.v > 0; }).length;
+  return h + '<p class="pr-txt">' + OH_REPERE_Q[k] + '</p><div class="toi-r" role="group" aria-label="' + OH_REPERE_Q[k] + '">' + OH_REPERE_R.map(function(o) { return '<button type="button" aria-pressed="' + !!(now && now.v === o[0]) + '" onclick="ohRepereNote(' + o[0] + ')">' + o[1] + '</button>'; }).join('') + '</div>'
+    + (l.length > 1 ? '<p class="pr-txt" style="margin:10px 0 0">Mieux ' + mx + ' semaine' + (mx > 1 ? 's' : '') + ' sur ' + l.length + ' notées.</p>' : '') + '</div>';
+}
+function ohRepereNote(v) {
+  var p = {}, k, sem = musMonday(musDateKey()); for (k in OH_profile) p[k] = OH_profile[k];
+  var s = (p.toi || {}).succes; p.reperes = (p.reperes || []).filter(function(x) { return !(x.k === s && x.s === sem); }).concat([{ s: sem, k: s, v: v }]).slice(-26);
+  ohProfileSave(p); ohTodayRender('today');
 }
 
 // ── VALIDATION PAR ÉTAPE ──
@@ -3091,8 +3274,6 @@ function ohSaveCurrentStep() {
       const sexeBtn = document.querySelector('.oh-sexe-btn.active');
       OH_profile.sexe = sexeBtn ? sexeBtn.dataset.val : null;
       OH_profile.age  = parseInt(document.getElementById('ob-age').value);
-      var prenomEl = document.getElementById('ob-prenom');
-      OH_profile.prenom = (prenomEl && prenomEl.value) ? prenomEl.value.trim() : '';
       break;
     case 2:
       OH_profile.poids  = parseFloat(document.getElementById('ob-poids').value);
@@ -3502,7 +3683,9 @@ function ohTodayRender(mode) {
       stress:   function() { return cardStress; },
       poids:    ohAujPoids,
       semaine:  ohAujSemaine,
-      compet:   ohAujCompet
+      compet:   ohAujCompet,
+      moment:   ohAujMoment,
+      repere:   ohAujRepere
     };
     var hAuj = '';
     for (var iw = 0; iw < ids.length; iw++) {
@@ -3549,7 +3732,9 @@ var OH_AUJ = [
   ['stress',   '🙂', 'Stress',                 'Ton niveau du jour'],
   ['poids',    '⚖️', 'Poids',                  'Ta dernière pesée et ton évolution'],
   ['semaine',  '📅', 'Séances de la semaine',  'Le bilan de ta semaine et ton dernier record'],
-  ['compet',   '🏆', 'Prochaine compétition',  'Le nombre de jours et ton objectif de barre']
+  ['compet',   '🏆', 'Prochaine compétition',  'Le nombre de jours et ton objectif de barre'],
+  ['moment',   '🗓️', 'Mon moment',             'Vacances, mariage, défi : le nombre de jours'],
+  ['repere',   '⭐', 'Mon repère',             'Ce qui te fait dire « ça marche »']
 ];
 var OH_AUJ_DEPART = ['calories', 'seance', 'action', 'sommeil', 'stress'];
 var _ohAujEdit = false, _ohAujGarde = false, _ohAujLie = false;
@@ -3701,7 +3886,10 @@ function ohAujAction(eau, sommeil) {
   try {
     var l = ohPoidsLog(), der = l.length ? l[l.length - 1].d : '', n = null;
     if (der) { var a = der.split('-'), b = musDateKey().split('-'); n = Math.round((Date.UTC(+b[0], +b[1] - 1, +b[2]) - Date.UTC(+a[0], +a[1] - 1, +a[2])) / 86400000); }
-    var x = ohAujChoix(new Date().getHours(), musLoadCurrent(), eau, sommeil, n);
+    var cur = musLoadCurrent(), but = ((OH_profile || {}).toi || {}).but || [], cs = cur ? '' : ohConseil();
+    if (cs) return cs;
+    if (but.length && but.indexOf('poids') < 0 && but.indexOf('muscle') < 0) n = 0; // le poids n'est pas son sujet : pas de rappel de pesée
+    var x = ohAujChoix(new Date().getHours(), cur, eau, sommeil, n);
     if (!x) return '<div class="oh-today-card pr-card"><h2 class="pr-titre">Tout est à jour</h2><p class="pr-txt">Rien d\'autre à noter pour le moment.</p></div>';
     return '<div class="oh-today-card pr-card"><h2 class="pr-titre">' + x.t + '</h2>' + (x.d ? '<p class="pr-txt">' + x.d + '</p>' : '') + '<button type="button" class="sp-btn" onclick="' + x.a + '">' + x.b + '</button></div>';
   } catch(e) { return ''; }
@@ -4194,6 +4382,11 @@ function ohMoiRender() {
       +       '<div style="' + _LBL + '">Objectif d\'entraînement : ' + ohObjEntrTxt() + '</div>'
       +       '<span style="' + _ARR + '">&#8250;</span>'
       +     '</button>'
+      +     '<button type="button" style="' + _BTN + '" onclick="ohToiOuvrir()">'
+      +       '<div style="' + _ICO + 'background:#fef3c7"><span>&#11088;</span></div>'
+      +       '<div style="' + _LBL + '">Ce qui compte pour toi<span style="display:block;font-size:0.82rem;font-weight:500;color:#4a5068">' + ohToiCompteTxt() + '</span></div>'
+      +       '<span style="' + _ARR + '">&#8250;</span>'
+      +     '</button>'
       +     handicapBtnHTML
       +     '<button type="button" style="' + _BTN + '" onclick="ohAujOuvrir()">'
       +       '<div style="' + _ICO + 'background:#d1fae5"><span>&#9728;&#65039;</span></div>'
@@ -4507,7 +4700,7 @@ function ohResetApp() {
 function ohSettingsOpen() {
   var bloc = function(t, d) { return '<div class="md-bloc"><b>' + t + '</b><p>' + d + '</p></div>'; };
   ohMoiModal('Mes données', '<div class="md">'
-    + (_ohSupa ? bloc('Dans ton compte', 'Ton profil : prénom, âge, sexe, taille, poids actuel, mobilité, handicap si tu l\'as indiqué, objectif de poids, barre max, prochaine compétition et choix des widgets. Tu le retrouves sur tes autres appareils.') : '')
+    + (_ohSupa ? bloc('Dans ton compte', 'Ton profil : prénom, âge, sexe, taille, poids actuel, mobilité, handicap si tu l\'as indiqué, objectif de poids, barre max, prochaine compétition, choix des widgets, et tes réponses sur ce qui compte pour toi (envies, freins, moment en vue, repère). Tu le retrouves sur tes autres appareils.') : '')
     + bloc('Sur cet appareil seulement', 'Tes repas, pesées, séances, objectif d\'entraînement, eau, sommeil et stress. Si tu effaces les données du navigateur, ils sont perdus.')
     + bloc('Recherche de produits', 'Quand tu scannes ou cherches un aliment, seul le code ou le mot cherché est envoyé à Open Food Facts.')
     + bloc('Valeurs nutritionnelles', 'Aliments simples : Anses. 2025. Table de composition nutritionnelle des aliments Ciqual, plus une sélection de l\'app. Produits de marque : Open Food Facts, base participative.')
@@ -8192,6 +8385,24 @@ function ohSeancesAfficherHistorique() {
 /* Aujourd'hui (B-05) */
 .mob-l { display: flex; align-items: center; gap: 12px; min-height: 48px; font-size: 1rem; font-weight: 600; color: #1a1d2e; border-bottom: 1px solid #f0f2f5; } .mob-l input { width: 24px; height: 24px; accent-color: #047857; flex: 0 0 auto; }
 #oh-moi-modal .pr-txt { color: #4a5068; }
+.toi { padding: 0; }
+#onboarding-overlay .toi-img { display: block; width: 100%; height: auto; }
+.toi-h { background: #ff9f80; color: #1a1d2e; padding: 18px 20px 24px; margin-top: 10px; } .toi-img + .toi-h { margin-top: 0; }
+.toi-h h1 { font-size: clamp(1.6rem, 7vw, 2.1rem); line-height: 1.12; letter-spacing: -0.02em; font-weight: 800; text-wrap: balance; } .toi-h h1:focus { outline: 0; }
+.toi-h p { margin: 0 0 6px; font-size: 1rem; } .toi-h h1 + p { margin: 10px 0 0; }
+.toi-b { width: 46px; min-height: 44px; border: 0; border-radius: 12px; background: rgba(26,29,46,0.12); color: #1a1d2e; font-size: 1.2rem; margin-bottom: 12px; cursor: pointer; }
+.toi-c { flex: 1; padding: 20px; font-size: 1.02rem; line-height: 1.5; color: var(--text); } .toi-c p { margin-bottom: 12px; } .toi-g { font-size: 1.12rem; }
+.toi-s { font-size: 0.92rem; color: #555b70; }
+.toi-o { display: grid; gap: 10px; }
+.toi-o button { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 12px 16px; text-align: left; font: 600 1rem/1.35 var(--font); color: var(--text); background: #f3f4f8; border: 2px solid transparent; border-radius: 14px; cursor: pointer; }
+.toi-o span { flex: 1; } .toi-o em { flex: 0 0 auto; width: 24px; height: 24px; border: 2px solid #6b7185; border-radius: 50%; font: 800 0.85rem/20px var(--font); text-align: center; color: transparent; } .toi-o .m em { border-radius: 7px; }
+.toi-o [aria-pressed=true], .toi-o [aria-checked=true] { border-color: #1a1d2e; background: #ffe4db; } .toi-o [aria-pressed=true] em, .toi-o [aria-checked=true] em { background: #1a1d2e; border-color: #1a1d2e; color: #fff; }
+.toi-l { display: block; font-weight: 700; } .toi-l input { display: block; width: 100%; min-height: 54px; margin: 6px 0 10px; padding: 12px 14px; font: 500 1.15rem var(--font); color: var(--text); background: #fff; border: 2px solid #9aa0b4; border-radius: 14px; -webkit-appearance: none; appearance: none; }
+.toi-f { position: sticky; bottom: 0; background: var(--white); padding: 12px 20px calc(14px + env(safe-area-inset-bottom, 0px)); display: grid; gap: 4px; }
+.toi-go { min-height: 54px; border: 0; border-radius: 14px; background: #1a1d2e; color: #fff; font: 800 1.05rem var(--font); cursor: pointer; } .toi-go:disabled { opacity: 0.35; cursor: default; }
+.toi-sk { width: 100%; min-height: 44px; border: 0; background: none; color: #555b70; font: 600 0.95rem var(--font); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.toi-r { margin-top: 10px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; } .toi-r button { min-height: 48px; border: 2px solid var(--border); border-radius: 12px; background: none; color: var(--text); font: 700 0.95rem var(--font); cursor: pointer; } .toi-r [aria-pressed=true] { background: #047857; border-color: #047857; color: #fff; }
+.toi button:focus-visible, .toi-r button:focus-visible { outline: 3px solid #2f5bea; outline-offset: 2px; }
 .auj-w, .auj-r { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .auj-b { min-height: 44px; padding: 0 16px; border: 0; border-radius: 12px; background: var(--border); color: var(--text); font: 700 0.95rem var(--font); cursor: pointer; }
 .auj-b.plein { background: #047857; color: #fff; }
